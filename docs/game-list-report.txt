@@ -1,0 +1,68 @@
+1962 games picked from 48574 MAME machines
+
+Versions left out, by reason:
+   15675  mechanical
+    7390  not coin-operated (console/computer/handheld)
+    3126  genre Electromechanical
+    1842  genre Gambling
+    1636  not working in MAME
+    1499  genre Slot Machine
+     799  adult
+     635  4 players
+     474  6 buttons
+     338  genre Tabletop
+     311  genre Quiz
+     303  needs dial
+     298  needs a CHD disk image
+     262  needs stick
+     247  needs paddle/pedal
+     226  needs trackball
+     213  genre MultiGame
+     170  needs lightgun
+     151  3 players
+     118  genre Medal Game
+     102  genre Multiplay
+      75  5 buttons
+      72  needs dial/pedal
+      66  needs paddle
+      64  needs positional
+      52  no genre (not an arcade game)
+      40  genre Utilities
+      33  needs pedal/stick
+      27  needs paddle/pedal/stick
+      22  needs gambling
+      21  genre Whac-A-Mole
+      21  needs dial/paddle
+      16  genre Redemption Game
+      14  needs pedal
+      11  needs dial/paddle/pedal
+      10  needs dial/stick
+       8  needs keypad/stick
+       7  9 buttons
+       5  genre Card Games
+       5  genre TTL * Ball & Paddle
+       5  needs paddle/positional
+       5  8 buttons
+       4  needs dial/trackball
+       4  6 players
+       4  needs keypad
+       3  needs lightgun/trackball
+       3  7 buttons
+       3  needs positional/trackball
+       2  needs pedal/positional/stick/trackball
+       2  genre Casino
+       2  genre TTL * Driving
+       2  genre Misc.
+       2  needs lightgun/paddle/pedal
+       2  needs dial/lightgun
+       1  genre Music Player
+       1  genre Game Console
+       1  genre System
+       1  10 buttons
+       1  needs stick/trackball
+       1  genre Musical Instrument
+       1  genre TTL * Maze
+       1  8 players
+       1  needs gambling/paddle
+       1  needs paddle/stick
+       1  genre Board Game

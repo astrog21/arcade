@@ -7,7 +7,7 @@ in step with the Synology NAS, and updates itself overnight.
 | | |
 |---|---|
 | **Boots to** | the game list, in about 10–15 seconds |
-| **Games** | MAME 0.278, curated to what this cabinet can actually play |
+| **Games** | MAME 0.278 — 1,962 games curated to what this cabinet can play (then checked against your ROMs) |
 | **Storage** | games and media copied from the NAS onto the cabinet (or played straight from it) |
 | **Updates** | signed, installed overnight, automatic rollback if a version doesn't start |
 | **Hardware** | i5-11400F · GTX 1650 · Ultimarc I-PAC · 2 players × 4 buttons |

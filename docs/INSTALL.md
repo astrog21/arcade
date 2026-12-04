@@ -19,9 +19,11 @@ To boot the stick, press **F12** at power-on and pick the USB drive.
 You need a stick of 16 GB or more (all games copied onto it needs more; see
 step 3).
 
-1. Get `arcade-<version>-usb.img` (from `A:\arcade\` on the NAS, or the
-   latest GitHub release — unzip `.zst` with 7-Zip ZS or `zstd -d`).
-2. Write it with **Rufus** (choose the image, "DD image" mode) or
+1. In `A:\arcade\image\` on the NAS, double-click **join-usb-image.cmd**. It
+   joins the pieces into `arcade-<version>-usb.img.gz` and checks it.
+   (Later versions also come as `arcade-<version>-usb.img.zst` on the GitHub
+   release page.)
+2. Write the `.img.gz` with **Rufus** (pick the file; it handles .gz) or
    **balenaEtcher**. This erases the stick.
 
 ## 3. Fill in arcade.conf
