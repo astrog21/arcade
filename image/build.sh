@@ -76,7 +76,7 @@ printf 'MODULES=most\nCOMPRESS=zstd\n' > "$ROOT/etc/initramfs-tools/initramfs.co
 for m in dev dev/pts proc sys run; do mkdir -p "$ROOT/$m"; done
 mount --bind /dev "$ROOT/dev"; mount --bind /dev/pts "$ROOT/dev/pts"
 mount -t proc proc "$ROOT/proc"; mount -t sysfs sys "$ROOT/sys"; mount -t tmpfs tmpfs "$ROOT/run"
-cp /etc/resolv.conf "$ROOT/etc/resolv.conf" 2>/dev/null || true
+rm -f "$ROOT/etc/resolv.conf"; cp -L /etc/resolv.conf "$ROOT/etc/resolv.conf"
 # Let packages install without trying to start services in the chroot.
 printf '#!/bin/sh\nexit 101\n' > "$ROOT/usr/sbin/policy-rc.d"; chmod +x "$ROOT/usr/sbin/policy-rc.d"
 
