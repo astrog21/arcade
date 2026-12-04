@@ -1,13 +1,13 @@
 #!/bin/bash
-# Package a USB image for copying to the NAS in ≤24 MB pieces, plus a Windows
+# Package a USB image for copying to the NAS in ≤23 MiB pieces, plus a Windows
 # script that joins them and checks the result.
 #   tools/split-for-nas.sh path/to/arcade-V-usb.img OUTDIR
 set -euo pipefail
 IMG=$1; OUT=$2; NAME=$(basename "$IMG").gz
 mkdir -p "$OUT"
-gzip -6 -c "$IMG" > "$OUT/$NAME"
-SUM=$(sha256sum "$OUT/$NAME" | cut -d' ' -f1)
-( cd "$OUT" && split -b 24M -d -a 3 "$NAME" "$NAME.part" && rm "$NAME" )
+# Streamed straight into pieces (some destinations cap single file sizes).
+SUM=$(gzip -6 -c "$IMG" | tee >(split -b 23M -d -a 3 - "$OUT/$NAME.part") | sha256sum | cut -d' ' -f1)
+sleep 2
 PARTS=$(cd "$OUT" && ls "$NAME".part* | sort)
 {
   echo '@echo off'
