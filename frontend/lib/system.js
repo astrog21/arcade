@@ -37,6 +37,21 @@ async function setVolume(pct) {
   return pct;
 }
 
+// Sound outputs (HDMI on the graphics card, the motherboard's line out…).
+async function sinks() {
+  const out = await run('wpctl', ['status']);
+  if (!out) return [];
+  const audio = out.split(/\n(?=Video|Settings)/)[0];
+  const block = (audio.split('Sinks:')[1] || '').split(/\n\s*[│├└]─/)[0];
+  const list = [];
+  for (const line of block.split('\n')) {
+    const m = /(\*)?\s+(\d+)\.\s+(.+?)\s+\[vol/.exec(line);
+    if (m) list.push({ id: Number(m[2]), name: m[3].trim(), current: !!m[1] });
+  }
+  return list;
+}
+async function setSink(id) { await run('wpctl', ['set-default', String(id)]); return sinks(); }
+
 // Privileged actions go through sudo rules the image installs for exactly
 // these commands (see image/rootfs/etc/sudoers.d/arcade).
 const power = (what) => run('sudo', ['-n', '/usr/bin/systemctl', what === 'off' ? 'poweroff' : 'reboot']);
@@ -81,4 +96,4 @@ function status(library) {
   };
 }
 
-module.exports = { installTargets, installTo, settings, saveSettings, getVolume, setVolume, power, syncNow, updateNow, status };
+module.exports = { sinks, setSink, installTargets, installTo, settings, saveSettings, getVolume, setVolume, power, syncNow, updateNow, status };

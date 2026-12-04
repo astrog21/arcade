@@ -29,6 +29,20 @@ def folders():
     os.chown(RUN, 0, ARCADE.pw_gid)
 
 
+def persistent_home():
+    """The arcade user's home lives on /data, so things like the chosen sound
+    output (WirePlumber) and the front end's cache survive restarts and updates."""
+    home, keep = ARCADE.pw_dir, os.path.join(DATA, 'home')
+    if os.path.ismount(home):
+        return
+    if not os.path.isdir(keep):
+        shutil.copytree(home, keep, symlinks=True)
+        for root, dirs, files in os.walk(keep):
+            for n in [root] + [os.path.join(root, x) for x in dirs + files]:
+                os.lchown(n, ARCADE.pw_uid, ARCADE.pw_gid)
+    run(['mount', '--bind', keep, home])
+
+
 def move_secrets():
     """Passwords typed into arcade.conf move into /data and leave the FAT drive."""
     raw = open(CONF, encoding='utf-8-sig', errors='replace').read() if os.path.exists(CONF) else ''
@@ -116,6 +130,7 @@ def ssh(c):
 
 def main():
     folders()
+    persistent_home()
     move_secrets()
     c = config()
     wifi(c)

@@ -1,6 +1,6 @@
 [Unit]
 Description=Arcade: confirm this version boots to the game list
-Requires=arcade-session.service
+Wants=arcade-session.service
 After=arcade-session.service
 Before=boot-complete.target
 

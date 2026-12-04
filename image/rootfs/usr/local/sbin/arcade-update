@@ -178,16 +178,17 @@ def main():
     if s.get('pending') == current_version():
         status(f'Running {current_version()}', pending=None)
     os.makedirs(SYSTEM_DIR, exist_ok=True)
+    reached = False
     for src in (NasSource(c), GitHubSource(c)):
         try:
             if src.ok():
-                if install(src) or (read_json(STATUS, {}) or {}).get('message', '').startswith('Up to date'):
+                reached = True
+                if install(src):
                     break
         except Exception as e:  # noqa
             status(f'Update check via {src.name} failed: {e}')
-    else:
-        if not (read_json(STATUS, {}) or {}).get('message'):
-            status('No update source reachable')
+    if not reached:
+        status('No update source reachable (NAS updates folder or GitHub)')
     maybe_restart(c)
 
 

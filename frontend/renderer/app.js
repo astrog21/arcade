@@ -394,8 +394,15 @@ async function openAdmin() {
   closeWheel();
   const vol = await api.volume();
   S.volume = vol == null ? 80 : vol;
+  S.sinks = (await api.action('sinks')) || [];
   adminItems = [
     { id: 'volume', label: 'Volume', val: () => `${S.volume}%`, adjust: async (d) => { S.volume = await api.volume(S.volume + d * 5); } },
+    { id: 'output', label: 'Sound output', val: () => (S.sinks.find((x) => x.current) || { name: '—' }).name.slice(0, 34),
+      adjust: async (d) => {
+        if (S.sinks.length < 2) return;
+        const i = Math.max(0, S.sinks.findIndex((x) => x.current));
+        S.sinks = await api.action('sink:' + S.sinks[(i + d + S.sinks.length) % S.sinks.length].id);
+      } },
     { id: 'snapVolume', label: 'Video snap volume', val: () => `${S.settings.snapVolume}%`, adjust: async (d) => { S.settings = await api.settings({ snapVolume: Math.max(0, Math.min(100, S.settings.snapVolume + d * 10)) }); } },
     { id: 'attract', label: 'Attract mode after', val: () => `${S.settings.attractAfterMinutes} min`, adjust: async (d) => { S.settings = await api.settings({ attractAfterMinutes: Math.max(1, Math.min(30, S.settings.attractAfterMinutes + d)) }); } },
     { id: 'controls', label: 'Set up controls', run: openMapping },

@@ -180,7 +180,7 @@ in_root apt-get clean
 rm -rf "$ROOT"/var/lib/apt/lists/* "$ROOT"/var/cache/apt/* "$ROOT"/var/log/* "$ROOT"/tmp/* \
 	"$ROOT/usr/sbin/policy-rc.d" "$ROOT/etc/resolv.conf" "$ROOT/.base-done" \
 	"$ROOT"/etc/ssh/ssh_host_* "$ROOT/etc/machine-id"
-ln -sf ../run/systemd/resolve/stub-resolv.conf "$ROOT/etc/resolv.conf" 2>/dev/null || true
+ln -sf ../run/NetworkManager/resolv.conf "$ROOT/etc/resolv.conf"
 : > "$ROOT/etc/machine-id"
 cleanup
 
