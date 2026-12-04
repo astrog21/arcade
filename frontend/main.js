@@ -17,6 +17,19 @@ const system = require('./lib/system');
 const DEV = process.argv.includes('--dev');
 let win = null;
 
+// If the graphics driver keeps crashing Chromium's GPU process (a driver
+// update gone wrong, a different graphics card), fall back to drawing in
+// software rather than showing a black screen. Cleared again when a newer
+// system version is installed.
+const GPU_FLAG = path.join(paths.state, 'gpu-fallback.json');
+let gpuFallback = false;
+try {
+  const f = JSON.parse(fs.readFileSync(GPU_FLAG, 'utf8'));
+  const ver = fs.existsSync(paths.version) ? fs.readFileSync(paths.version, 'utf8').trim() : 'dev';
+  gpuFallback = f.version === ver;
+} catch {}
+if (gpuFallback) app.disableHardwareAcceleration();
+
 // Kiosk hygiene: no GPU blocklist surprises on the GTX 1650, autoplay with
 // sound allowed, no background throttling while a game runs.
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -142,4 +155,17 @@ app.whenReady().then(() => {
   // Make sure MAME's controls match the panel even before anyone runs the wizard.
   try { controls.writeMameDefaults(controls.load().mapping); } catch {}
 });
+let gpuCrashes = 0;
+app.on('child-process-gone', (_e, d) => {
+  if (d.type !== 'GPU' || gpuFallback) return;
+  if (++gpuCrashes < 3) return;
+  try {
+    const ver = fs.existsSync(paths.version) ? fs.readFileSync(paths.version, 'utf8').trim() : 'dev';
+    fs.mkdirSync(paths.state, { recursive: true });
+    fs.writeFileSync(GPU_FLAG, JSON.stringify({ version: ver, at: new Date().toISOString(), reason: d.reason }));
+  } catch {}
+  // The X session ends with us and systemd starts it again, now in software mode.
+  app.exit(0);
+});
+
 app.on('window-all-closed', () => app.quit());
