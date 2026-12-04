@@ -1,0 +1,78 @@
+# Builds MAME for the cabinet's OS (Ubuntu 24.04 x86-64) and publishes it as a
+# release asset (tag mame-<version>). The image build downloads it from there,
+# so MAME is only recompiled when MAME_VERSION changes.
+name: Build MAME
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "MAME version (e.g. 0278). Must match the ROM set on the NAS."
+        required: true
+        default: "0278"
+  push:
+    branches: [main]
+    paths: ["mame/VERSION", ".github/workflows/mame.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version
+        id: v
+        run: |
+          V="${{ github.event.inputs.version }}"
+          [ -n "$V" ] || V="$(cat mame/VERSION)"
+          echo "ver=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "mame-$V" >/dev/null 2>&1; then echo "exists=1" >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Dependencies
+        if: steps.v.outputs.exists != '1'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld python3 libsdl2-dev libsdl2-ttf-dev libfontconfig-dev \
+            libpulse-dev libasound2-dev libxinerama-dev libxi-dev libgl-dev zstd
+      - name: Free disk
+        if: steps.v.outputs.exists != '1'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+      - name: Fetch source
+        if: steps.v.outputs.exists != '1'
+        run: git clone --depth 1 --branch "mame${{ steps.v.outputs.ver }}" https://github.com/mamedev/mame src
+      - name: Compile
+        if: steps.v.outputs.exists != '1'
+        working-directory: src
+        run: |
+          make -j"$(nproc)" OVERRIDE_CC=clang OVERRIDE_CXX=clang++ \
+            ARCHOPTS="-fuse-ld=lld" LDOPTS="-fuse-ld=lld" \
+            OPTIMIZE=2 SYMBOLS=0 STRIP_SYMBOLS=1 NOWERROR=1 TOOLS=0 \
+            USE_QTDEBUG=0 NO_USE_MIDI=1 \
+            2>&1 | grep -E "^(Linking|Archiving|.*error)" || true
+          test -x mame
+      - name: Package
+        if: steps.v.outputs.exists != '1'
+        working-directory: src
+        run: |
+          strip mame
+          ./mame -listxml > ../mame-listxml.xml
+          mkdir -p ../pkg/mame
+          cp mame ../pkg/mame/
+          cp -r artwork bgfx hash ini keymaps language plugins samples ../pkg/mame/ 2>/dev/null || true
+          cp ../mame/VERSION ../pkg/mame/ 2>/dev/null || echo "${{ steps.v.outputs.ver }}" > ../pkg/mame/VERSION
+          tar -C ../pkg -I 'zstd -19 -T0' -cf ../mame-${{ steps.v.outputs.ver }}-linux-x86_64.tar.zst mame
+          zstd -19 -T0 ../mame-listxml.xml -o ../mame-${{ steps.v.outputs.ver }}-listxml.xml.zst
+          ls -la ..
+      - name: Publish
+        if: steps.v.outputs.exists != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.v.outputs.ver }}
+          gh release create "mame-$V" --title "MAME 0.${V#0} for the cabinet" \
+            --notes "MAME built for Ubuntu 24.04 x86-64 (used by the image build)." \
+            "mame-$V-linux-x86_64.tar.zst" "mame-$V-listxml.xml.zst"
