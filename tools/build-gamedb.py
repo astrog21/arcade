@@ -53,9 +53,18 @@ OK_CONTROLS = {'joy', 'doublejoy', 'only_buttons'}
 # needs hardware the panel doesn't have.
 
 REGION_SCORE = [
-    (r'\bWorld\b', 6), (r'\bUSA?\b|\bAmerica', 5), (r'\bEurope\b|\bUK\b', 4),
-    (r'\bAsia\b|\bAustralia\b|\bOceania\b', 3), (r'\bJapan\b', 1),
+    (r'\bWorld\b', 10), (r'\bOceania\b|\bAustralia\b', 9), (r'\bUSA?\b|\bAmerica', 9),
+    (r'\bEurope\b|\bUK\b', 8), (r'\bAsia\b', 7), (r'\bJapan\b', 0),
 ]
+UNKNOWN_REGION = 5
+SOFT_PENALTIES = [(r'harder|faster|speed ?up|unofficial|alternate|\bset [2-9]\b', 3)]
+
+
+def effective_players(m):
+    # Some 2-player conversions (Gauntlet 2-player) still declare 4 player inputs.
+    if re.search(r'\b2 ?Players?\b|\b2P\b', m['desc'], re.I):
+        return min(m['players'], 2)
+    return m['players']
 
 
 def read_ini_sections(path):
@@ -92,6 +101,8 @@ def clean_title(desc):
     t = re.sub(r'\s+', ' ', t).strip()
     # "Simpsons, The" style isn't used by MAME, but tidy trailing separators.
     t = t.rstrip(' -/:')
+    # "The King of Fighters '98 - The Slugfest / King of Fighters '98 - Dream Match…"
+    t = t.split(' / ')[0].strip()
     return t or desc
 
 
@@ -181,15 +192,23 @@ def why_not(m, cat, mature, max_buttons):
         return 'no controls listed'
     if m['buttons'] > max_buttons:
         return f'{m["buttons"]} buttons'
-    if m['players'] > 2:
+    if effective_players(m) > 2:
         return f'{m["players"]} players'
     return None
 
 
-def score(m, is_parent):
+def maker_base(mk):
+    return re.sub(r'\s*\(.*?\)', '', mk).strip().lower()
+
+
+def score(m, is_parent, common_title='', parent_maker=''):
     s = 0
+    if common_title and clean_title(m['desc']).lower() == common_title:
+        s += 3
+    if parent_maker and (maker_base(m['maker']) == parent_maker or 'licen' in m['maker'].lower()):
+        s += 2
     if is_parent:
-        s += 8
+        s += 3
     if m['status'] == 'good':
         s += 3
     d = m['desc']
@@ -197,15 +216,16 @@ def score(m, is_parent):
         if re.search(pat, d):
             s += pts
             break
+    else:
+        s += UNKNOWN_REGION
     low = (d + ' ' + m['maker']).lower()
-    if 'bootleg' in low:
-        s -= 10
-    if 'hack' in low:
-        s -= 10
+    if 'bootleg' in low or 'hack' in low:
+        s -= 12
     if 'prototype' in low or 'location test' in low:
         s -= 6
-    if m['players'] == 2:
-        s += 1
+    for pat, pts in SOFT_PENALTIES:
+        if re.search(pat, low):
+            s -= pts
     return s
 
 
@@ -277,7 +297,12 @@ def main():
                 ok.append(m)
         if not ok:
             continue
-        ok.sort(key=lambda m: -score(m, m['name'] == parent))
+        # The name most of the group's official versions go by (Pac-Man, not
+        # Puck Man; Ninja Turtles, not Hero Turtles).
+        official = [m for m in members if not re.search(r'bootleg|hack', (m['desc'] + m['maker']).lower())]
+        common = collections.Counter(clean_title(m['desc']).lower() for m in (official or ok)).most_common(1)[0][0]
+        pm = maker_base(machines[parent]['maker']) if parent in machines else ''
+        ok.sort(key=lambda m: (-score(m, m['name'] == parent, common, pm), m['name'] != parent, len(m['desc'])))
         g = ok[0]
         p = machines.get(parent, g)
         genre = cat.get(g['name'], '').replace(' * Mature *', '')
@@ -286,11 +311,11 @@ def main():
             'id': g['name'],
             'zip': parent,  # merged set: every version's ROMs are in the parent's zip
             'bios': bios_chain(machines, g['name']),
-            'title': clean_title(p['desc'] if g['name'] != parent and machines.get(parent) else g['desc']),
+            'title': clean_title(g['desc']),
             'year': g['year'],
             'maker': re.sub(r'\s*\(.*?\)', '', g['maker']).strip(),
             'genre': genre,
-            'players': g['players'],
+            'players': effective_players(g),
             'buttons': g['buttons'],
             'controlsText': controls_text(g),
             'status': g['status'],
@@ -300,14 +325,17 @@ def main():
             'versionLabel': version_label(g['desc']),
         })
 
-    # Different games that clean up to the same title get their year/maker added.
+    # Different games that clean up to the same title: the best-known one (most
+    # versions in MAME) keeps the plain title, the others get maker or year added.
     by_title = collections.defaultdict(list)
     for g in picked:
         by_title[g['title'].lower()].append(g)
     for same in by_title.values():
         if len(same) > 1:
-            for g in same:
-                g['title'] = f"{g['title']} ({g['maker'] or g['year']})" if len({x['maker'] for x in same}) > 1 else f"{g['title']} ({g['year']})"
+            same.sort(key=lambda g: (-g['hiddenVariants'], -(g['rating'] or 0)))
+            for g in same[1:]:
+                makers = {x['maker'] for x in same}
+                g['title'] = f"{g['title']} ({g['maker'] if len(makers) > 1 and g['maker'] else g['year']})"
     for g in picked:
         g['sortKey'] = sort_key(g['title'])
     picked.sort(key=lambda g: g['sortKey'])
