@@ -271,6 +271,7 @@ function drawCollections() {
 
 /* ---------- screens ---------- */
 function show(name) {
+  api.activity(name);
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === name);
   S.screen = name;
   if (name !== 'browser') { $('snap').pause(); }
@@ -280,6 +281,7 @@ function show(name) {
 /* ---------- attract mode ---------- */
 let idleT = null, attractSwap = null, attractStart = 0, attractFade = null, attractGame = null;
 function resetIdle() {
+  api.activity('input');
   clearTimeout(idleT);
   idleT = setTimeout(startAttract, (S.settings.attractAfterMinutes || 3) * 60000);
 }
@@ -506,6 +508,14 @@ addEventListener('keyup', (e) => {
   }
   if (act.a === 'left' || act.a === 'right') { clearTimeout(lrHoldT); closeWheel(); }
   if (act.a === 'up' || act.a === 'down') held.ud = 0;
+});
+
+api.on('library-changed', async () => {
+  // New games from the NAS or a finished ROM check: refresh quietly, keeping
+  // the selection. Never while a game is starting or running.
+  if (S.busy) return;
+  const keep = (S.view[S.idx] || {}).id;
+  await refreshGames(keep);
 });
 
 /* ---------- boot ---------- */

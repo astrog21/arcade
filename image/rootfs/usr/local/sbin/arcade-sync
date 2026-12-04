@@ -1,0 +1,95 @@
+#!/usr/bin/python3
+"""Bring games and media from the NAS onto the cabinet.
+
+sync mode   copies only what the curated list needs (ROM zips, BIOS/device
+            zips, video snaps, marquees, wheel logos) into /data. Files are
+            never deleted from the cabinet by a sync, so a NAS hiccup can't
+            empty it.
+stream mode bind-mounts the NAS folders over /data/roms and /data/media.
+
+Afterwards the ROM check runs on anything new, and the front end reloads.
+"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, '/usr/local/lib/arcade')
+from arcadelib import *  # noqa
+
+STATUS = os.path.join(STATE, 'sync-status.json')
+
+
+def status(ok, message, **extra):
+    s = read_json(STATUS, {}) or {}
+    s.update({'finished': now_iso(), 'ok': ok, 'message': message, **extra})
+    write_json(STATUS, s)
+    log('arcade-sync:', message)
+
+
+def rsync_list(src, dst, names):
+    if not src or not os.path.isdir(src):
+        return 0, f'missing folder {src}'
+    with tempfile.NamedTemporaryFile('w', delete=False) as f:
+        f.write('\n'.join(sorted(names)) + '\n')
+        lst = f.name
+    r = run(['nice', '-n', '10', 'ionice', '-c3', 'rsync', '-rt', '--size-only', '--ignore-missing-args',
+             '--files-from', lst, '--out-format', '%n', src + '/', dst + '/'])
+    os.unlink(lst)
+    copied = [l for l in r.stdout.splitlines() if l and not l.endswith('/')]
+    return len(copied), r.stderr.strip()
+
+
+def rsync_dir(src, dst):
+    if not src or not os.path.isdir(src):
+        return 0, f'missing folder {src}'
+    r = run(['nice', '-n', '10', 'ionice', '-c3', 'rsync', '-rt', '--size-only', '--out-format', '%n', src + '/', dst + '/'])
+    return len([l for l in r.stdout.splitlines() if l and not l.endswith('/')]), r.stderr.strip()
+
+
+def bind(src, dst):
+    if src and os.path.isdir(src):
+        os.makedirs(dst, exist_ok=True)
+        if not os.path.ismount(dst):
+            run(['mount', '--bind', '-o', 'ro', src, dst])
+
+
+def main():
+    c = config()
+    if not mount_nas(c):
+        status(False, 'Could not reach the NAS — check NAS_HOST/NAS_SHARE/NAS_USER in arcade.conf')
+        return 1
+    db = read_json(GAMEDB, {'games': []})
+    games = db['games']
+    mode = (c.get('STORAGE') or 'sync').lower()
+
+    if mode == 'stream':
+        # Merged-set zips and BIOS/devices live in two folders; MAME takes both.
+        bind(nas_path(c, 'NAS_ROMS'), os.path.join(DATA, 'roms'))
+        bind(nas_path(c, 'NAS_BIOS'), os.path.join(DATA, 'roms-bios'))
+        bind(nas_path(c, 'NAS_SNAPS'), os.path.join(DATA, 'media/snap'))
+        bind(nas_path(c, 'NAS_MARQUEES'), os.path.join(DATA, 'media/marquee'))
+        bind(nas_path(c, 'NAS_WHEELS'), os.path.join(DATA, 'media/wheel'))
+        status(True, 'Playing straight from the NAS (stream mode)', mode='stream')
+    else:
+        zips = {g['zip'] + '.zip' for g in games} | {b + '.zip' for g in games for b in g.get('bios', [])}
+        keys = {k for g in games for k in g.get('media', [g['id']])}
+        total = 0
+        n, e1 = rsync_list(nas_path(c, 'NAS_ROMS'), os.path.join(DATA, 'roms'), zips); total += n
+        n2, e2 = rsync_dir(nas_path(c, 'NAS_BIOS'), os.path.join(DATA, 'roms')); total += n2
+        n3, _ = rsync_list(nas_path(c, 'NAS_SNAPS'), os.path.join(DATA, 'media/snap'), {k + '.mp4' for k in keys}); total += n3
+        n4, _ = rsync_list(nas_path(c, 'NAS_MARQUEES'), os.path.join(DATA, 'media/marquee'), {k + '.png' for k in keys}); total += n4
+        n5, _ = rsync_list(nas_path(c, 'NAS_WHEELS'), os.path.join(DATA, 'media/wheel'), {k + '.png' for k in keys}); total += n5
+        have = len([z for z in zips if os.path.exists(os.path.join(DATA, 'roms', z))])
+        errs = '; '.join(e for e in (e1, e2) if e)
+        status(not errs, f'{total} new file(s) copied · {have} game zips on the cabinet' + (f' · {errs[:200]}' if errs else ''),
+               mode='sync', copied=total)
+        if total == 0:
+            return 0
+
+    # New ROMs → check them, then tell the front end.
+    run(['systemctl', 'start', 'arcade-verify.service'])
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

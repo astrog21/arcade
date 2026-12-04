@@ -1,0 +1,64 @@
+#!/usr/bin/python3
+"""Check every game's ROMs with MAME's own -verifyroms and remember the
+result, so the front end hides games whose files are bad or incomplete.
+Only re-checks games whose zip changed since the last run."""
+import os
+import re
+import sys
+
+sys.path.insert(0, '/usr/local/lib/arcade')
+from arcadelib import *  # noqa
+
+OUT = os.path.join(CACHE, 'verify.json')
+MAME = '/opt/mame/mame'
+
+
+def rompath():
+    p = [os.path.join(DATA, 'roms')]
+    if os.path.isdir(os.path.join(DATA, 'roms-bios')):
+        p.append(os.path.join(DATA, 'roms-bios'))
+    return ';'.join(p)
+
+
+def stamp(g):
+    zs = [g['zip']] + g.get('bios', [])
+    out = []
+    for z in zs:
+        for d in rompath().split(';'):
+            p = os.path.join(d, z + '.zip')
+            if os.path.exists(p):
+                st = os.stat(p)
+                out.append(f'{z}:{st.st_size}:{int(st.st_mtime)}')
+                break
+    return '|'.join(out)
+
+
+def main():
+    db = read_json(GAMEDB, {'games': []})
+    prev = read_json(OUT, {}) or {}
+    results, stamps = prev.get('results', {}), prev.get('stamps', {})
+    todo = []
+    for g in db['games']:
+        s = stamp(g)
+        if not s:
+            continue
+        if stamps.get(g['id']) != s or g['id'] not in results:
+            todo.append(g)
+            stamps[g['id']] = s
+    log(f'arcade-verify: checking {len(todo)} game(s)')
+    for i, g in enumerate(todo):
+        r = run(['nice', '-n', '15', MAME, '-verifyroms', g['id'], '-rompath', rompath()], cwd='/tmp')
+        txt = r.stdout + r.stderr
+        if re.search(r'romset \S+ (\[\S+\] )?is (good|best available)', txt):
+            results[g['id']] = 'good'
+        else:
+            results[g['id']] = 'bad'
+        if i % 100 == 99:
+            write_json(OUT, {'checked': now_iso(), 'results': results, 'stamps': stamps})
+    write_json(OUT, {'checked': now_iso(), 'results': results, 'stamps': stamps})
+    bad = sum(1 for v in results.values() if v == 'bad')
+    log(f'arcade-verify: {len(results) - bad} good, {bad} hidden')
+
+
+if __name__ == '__main__':
+    main()

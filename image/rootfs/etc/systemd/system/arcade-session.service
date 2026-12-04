@@ -1,0 +1,21 @@
+[Unit]
+Description=Arcade front end
+After=arcade-config.service systemd-user-sessions.service plymouth-quit-wait.service
+Wants=arcade-config.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=arcade
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/bin/xinit /usr/local/bin/arcade-session -- :0 vt1 -nolisten tcp -nocursor -keeptty -quiet
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target

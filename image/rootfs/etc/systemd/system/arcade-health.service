@@ -1,0 +1,14 @@
+[Unit]
+Description=Arcade: confirm this version boots to the game list
+Requires=arcade-session.service
+After=arcade-session.service
+Before=boot-complete.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/arcade-health
+
+[Install]
+RequiredBy=boot-complete.target
+WantedBy=graphical.target

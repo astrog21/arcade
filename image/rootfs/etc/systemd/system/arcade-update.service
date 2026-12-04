@@ -1,0 +1,11 @@
+[Unit]
+Description=Arcade: look for and install a newer signed version
+After=network-online.target arcade-config.service boot-complete.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/arcade-update
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3h

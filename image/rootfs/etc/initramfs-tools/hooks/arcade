@@ -1,0 +1,9 @@
+#!/bin/sh
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+. /usr/share/initramfs-tools/hook-functions
+copy_exec /usr/sbin/blkid /sbin
+copy_exec /usr/sbin/e2fsck /sbin
+manual_add_modules squashfs overlay loop ext4 vfat nls_cp437 nls_iso8859_1 \
+	nvme ahci sd_mod usb_storage uas xhci_pci xhci_hcd ehci_pci sdhci_pci mmc_block virtio_blk virtio_scsi virtio_pci

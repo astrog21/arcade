@@ -1,0 +1,10 @@
+[Unit]
+Description=Arcade: update check after boot, hourly overnight
+
+[Timer]
+OnBootSec=20min
+OnCalendar=*-*-* 03..05:00
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

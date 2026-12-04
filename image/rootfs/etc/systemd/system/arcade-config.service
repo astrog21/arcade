@@ -1,0 +1,15 @@
+[Unit]
+Description=Arcade: apply arcade.conf (folders, Wi-Fi, SSH, time zone)
+DefaultDependencies=no
+After=local-fs.target efi.mount
+Wants=efi.mount
+Before=network-pre.target NetworkManager.service arcade-session.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/arcade-config
+
+[Install]
+WantedBy=sysinit.target

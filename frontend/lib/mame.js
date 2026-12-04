@@ -18,7 +18,7 @@ function args(id) {
   const home = paths.mameHome;
   return [
     id,
-    '-rompath', paths.roms,
+    '-rompath', [paths.roms, path.join(paths.DATA, 'roms-bios')].filter(fs.existsSync).join(';'),
     '-inipath', `${d('ini')};${path.join(paths.SYSTEM, 'mame')}`,
     '-cfg_directory', d('cfg'),
     '-nvram_directory', d('nvram'),

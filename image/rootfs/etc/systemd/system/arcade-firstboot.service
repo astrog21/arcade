@@ -1,0 +1,11 @@
+[Unit]
+Description=Arcade: grow the data partition to fill the drive
+After=local-fs.target
+ConditionPathExists=!/data/state/.grown
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/arcade-firstboot
+
+[Install]
+WantedBy=multi-user.target

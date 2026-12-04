@@ -1,0 +1,127 @@
+#!/usr/bin/python3
+"""Early-boot setup from /efi/arcade.conf: data folders, passwords, Wi-Fi,
+time zone, SSH. Runs before the network and the front end start."""
+import os
+import pwd
+import shutil
+import sys
+import uuid
+
+sys.path.insert(0, '/usr/local/lib/arcade')
+from arcadelib import *  # noqa
+
+ARCADE = pwd.getpwnam('arcade')
+
+
+def own(path):
+    os.chown(path, ARCADE.pw_uid, ARCADE.pw_gid)
+
+
+def folders():
+    for d in ('roms', 'media/snap', 'media/marquee', 'media/wheel', 'system', 'cache', 'logs'):
+        os.makedirs(os.path.join(DATA, d), exist_ok=True)
+    for d in ('state', 'mame', 'cache'):
+        p = os.path.join(DATA, d)
+        os.makedirs(p, exist_ok=True)
+        own(p)
+    os.makedirs(RUN, exist_ok=True)
+    os.chmod(RUN, 0o775)
+    os.chown(RUN, 0, ARCADE.pw_gid)
+
+
+def move_secrets():
+    """Passwords typed into arcade.conf move into /data and leave the FAT drive."""
+    raw = open(CONF, encoding='utf-8-sig', errors='replace').read() if os.path.exists(CONF) else ''
+    if not raw:
+        return
+    secrets = {}
+    try:
+        for line in open(SECRETS):
+            if '=' in line:
+                k, v = line.rstrip('\n').split('=', 1)
+                secrets[k] = v
+    except FileNotFoundError:
+        pass
+    changed = False
+    out = []
+    for line in raw.splitlines():
+        m = KEY_RE.match(line.strip())
+        if m and m.group(1) in SECRET_KEYS and m.group(2).strip() not in ('', '(saved)'):
+            secrets[m.group(1)] = m.group(2).strip()
+            line = f'{m.group(1)}=(saved)'
+            changed = True
+        out.append(line)
+    if changed:
+        os.makedirs(STATE, exist_ok=True)
+        fd = os.open(SECRETS, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as f:
+            f.writelines(f'{k}={v}\n' for k, v in secrets.items())
+        with open(CONF, 'w', newline='\r\n') as f:  # stays Notepad-friendly
+            f.write('\n'.join(out) + '\n')
+        log('arcade-config: moved passwords off the boot drive')
+
+
+def wifi(c):
+    ssid = c.get('WIFI_SSID')
+    if not ssid:
+        return
+    d = '/etc/NetworkManager/system-connections'
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, 'arcade-wifi.nmconnection')
+    psk = c.get('WIFI_PASSWORD', '')
+    sec = f'\n[wifi-security]\nkey-mgmt=wpa-psk\npsk={psk}\n' if psk else ''
+    body = (f'[connection]\nid=arcade-wifi\nuuid={uuid.uuid5(uuid.NAMESPACE_DNS, "arcade-" + ssid)}\n'
+            f'type=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid={ssid}\n{sec}\n'
+            f'[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n')
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        f.write(body)
+    if c.get('WIFI_COUNTRY'):
+        run(['iw', 'reg', 'set', c['WIFI_COUNTRY']])
+
+
+def timezone_(c):
+    tz = c.get('TIMEZONE') or 'Australia/Sydney'
+    zi = f'/usr/share/zoneinfo/{tz}'
+    if os.path.exists(zi):
+        try:
+            os.remove('/etc/localtime')
+        except FileNotFoundError:
+            pass
+        os.symlink(zi, '/etc/localtime')
+        open('/etc/timezone', 'w').write(tz + '\n')
+
+
+def ssh(c):
+    key = c.get('SSH_KEY', '').strip()
+    home = ARCADE.pw_dir
+    if key:
+        os.makedirs(f'{home}/.ssh', mode=0o700, exist_ok=True)
+        open(f'{home}/.ssh/authorized_keys', 'w').write(key + '\n')
+        for p in (f'{home}/.ssh', f'{home}/.ssh/authorized_keys'):
+            own(p)
+        # Host keys live on /data so the cabinet's fingerprint survives updates.
+        keys = os.path.join(DATA, 'state', 'ssh')
+        if not os.path.isdir(keys):
+            os.makedirs(keys, mode=0o700)
+            run(['ssh-keygen', '-A', '-f', keys + '/root'], check=False)
+            for root, _d, files in os.walk(keys + '/root'):
+                for fn in files:
+                    shutil.move(os.path.join(root, fn), os.path.join(keys, fn))
+        for fn in os.listdir(keys):
+            if fn.startswith('ssh_host_'):
+                shutil.copy2(os.path.join(keys, fn), '/etc/ssh/' + fn)
+        run(['systemctl', '--no-block', 'start', 'ssh.service'])
+
+
+def main():
+    folders()
+    move_secrets()
+    c = config()
+    wifi(c)
+    timezone_(c)
+    ssh(c)
+
+
+if __name__ == '__main__':
+    main()

@@ -55,7 +55,13 @@ function mameDefaultCfg(m) {
     const c = m[p];
     add(`P${n}_JOYSTICK_UP`, seq(c.up)); add(`P${n}_JOYSTICK_DOWN`, seq(c.down));
     add(`P${n}_JOYSTICK_LEFT`, seq(c.left)); add(`P${n}_JOYSTICK_RIGHT`, seq(c.right));
-    // Twin-stick games get the other player's stick as the right stick on a 2P panel.
+    // Twin-stick games (Robotron, Smash TV): one player uses both sticks, so
+    // each player's "right stick" is the other player's joystick.
+    const o = m[p === 'p1' ? 'p2' : 'p1'];
+    add(`P${n}_JOYSTICKLEFT_UP`, seq(c.up)); add(`P${n}_JOYSTICKLEFT_DOWN`, seq(c.down));
+    add(`P${n}_JOYSTICKLEFT_LEFT`, seq(c.left)); add(`P${n}_JOYSTICKLEFT_RIGHT`, seq(c.right));
+    add(`P${n}_JOYSTICKRIGHT_UP`, seq(o.up)); add(`P${n}_JOYSTICKRIGHT_DOWN`, seq(o.down));
+    add(`P${n}_JOYSTICKRIGHT_LEFT`, seq(o.left)); add(`P${n}_JOYSTICKRIGHT_RIGHT`, seq(o.right));
     for (let b = 1; b <= 4; b++) add(`P${n}_BUTTON${b}`, seq(c['b' + b]));
     add(`START${n}`, seq(c.start)); add(`COIN${n}`, seq(c.coin));
   }

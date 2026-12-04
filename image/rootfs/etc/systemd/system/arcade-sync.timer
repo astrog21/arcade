@@ -1,0 +1,11 @@
+[Unit]
+Description=Arcade: NAS sync after boot and every night
+
+[Timer]
+OnBootSec=2min
+OnCalendar=*-*-* 02:30
+RandomizedDelaySec=10min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

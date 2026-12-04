@@ -1,0 +1,11 @@
+#!/bin/sh
+# The image is written small; on the first boot the data partition grows to
+# use the rest of the USB stick or SSD.
+set -e
+part=$(findmnt -no SOURCE /data)
+disk=/dev/$(lsblk -no PKNAME "$part")
+num=$(cat /sys/class/block/$(basename "$part")/partition)
+sgdisk -e "$disk" >/dev/null 2>&1 || true
+growpart "$disk" "$num" || true
+resize2fs "$part"
+mkdir -p /data/state && touch /data/state/.grown

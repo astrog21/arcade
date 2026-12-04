@@ -1,0 +1,50 @@
+# initramfs-tools boot script, selected by "boot=arcade" on the kernel command line.
+#
+# The system is a read-only squashfs image kept on the ARCADE-DATA partition
+# (/data/system/rootfs-<version>.squashfs). Each boot gets a fresh writable
+# layer in RAM on top of it, so nothing on the system side can drift, and an
+# update is just a new image file plus a new boot entry.
+
+arcade_param() {
+	for x in $(cat /proc/cmdline); do
+		case "$x" in "$1="*) echo "${x#*=}"; return ;; esac
+	done
+}
+
+arcade_find() {
+	local i dev
+	for i in $(seq 1 150); do
+		dev=$(blkid -L "$1" 2>/dev/null)
+		[ -n "$dev" ] && { echo "$dev"; return 0; }
+		sleep 0.2
+	done
+	return 1
+}
+
+mountroot() {
+	local ver data img
+	ver=$(arcade_param arcade.version)
+	[ -n "$ver" ] || panic "arcade: no arcade.version= on the kernel command line"
+
+	modprobe -q squashfs; modprobe -q overlay; modprobe -q loop; modprobe -q ext4
+
+	data=$(arcade_find ARCADE-DATA) || panic "arcade: partition ARCADE-DATA not found"
+	mkdir -p /run/arcade/data /run/arcade/ro /run/arcade/rw
+	# Quick repair after a power cut (cabinets get switched off at the wall).
+	e2fsck -p "$data" >/dev/null 2>&1
+	mount -t ext4 -o noatime "$data" /run/arcade/data || panic "arcade: cannot mount $data"
+
+	img=/run/arcade/data/system/rootfs-${ver}.squashfs
+	[ -f "$img" ] || panic "arcade: $img missing"
+	mount -t squashfs -o loop,ro "$img" /run/arcade/ro || panic "arcade: cannot mount $img"
+
+	mount -t tmpfs -o mode=0755,size=25% tmpfs /run/arcade/rw
+	mkdir -p /run/arcade/rw/upper /run/arcade/rw/work
+	mount -t overlay overlay \
+		-o lowerdir=/run/arcade/ro,upperdir=/run/arcade/rw/upper,workdir=/run/arcade/rw/work \
+		"${rootmnt}" || panic "arcade: overlay failed"
+
+	mkdir -p "${rootmnt}/data"
+	mount --move /run/arcade/data "${rootmnt}/data"
+	echo "$ver" > /run/arcade/version
+}

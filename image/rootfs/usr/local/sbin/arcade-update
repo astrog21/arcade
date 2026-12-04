@@ -1,0 +1,195 @@
+#!/usr/bin/python3
+"""Self-update. Looks for a newer signed release (NAS updates folder first,
+then GitHub), installs it beside the running version and lets the boot loader
+try it on the next start. A version that doesn't reach the game list is
+rolled back automatically (see arcade-health). Never interrupts a game: it
+only restarts the cabinet at night, after 15 minutes with nobody playing.
+
+A release is three files plus a signature:
+  manifest.json      {"version", "files": {name: {"sha256", "size"}}}
+  manifest.json.sig  Ed25519 signature of manifest.json (base64)
+  arcade-<v>.efi     boot entry (kernel + initramfs + command line)
+  rootfs-<v>.squashfs  the system image
+"""
+import base64
+import glob
+import hashlib
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+import urllib.request
+
+sys.path.insert(0, '/usr/local/lib/arcade')
+from arcadelib import *  # noqa
+
+STATUS = os.path.join(STATE, 'update-status.json')
+PUBKEY = '/etc/arcade/update-signing.pub'
+ESP_LINUX = os.path.join(EFI, 'EFI', 'Linux')
+UA = {'User-Agent': 'arcade-updater'}
+
+
+def status(message, **extra):
+    s = read_json(STATUS, {}) or {}
+    s.update({'checked': now_iso(), 'message': message, 'running': current_version(), **extra})
+    write_json(STATUS, s)
+    log('arcade-update:', message)
+
+
+def verify_sig(manifest_path, sig_b64):
+    with tempfile.NamedTemporaryFile(delete=False) as f:
+        f.write(base64.b64decode(sig_b64.strip()))
+        sig = f.name
+    r = run(['openssl', 'pkeyutl', '-verify', '-pubin', '-inkey', PUBKEY, '-rawin',
+             '-in', manifest_path, '-sigfile', sig])
+    os.unlink(sig)
+    return r.returncode == 0
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''):
+            h.update(b)
+    return h.hexdigest()
+
+
+class NasSource:
+    name = 'NAS'
+
+    def __init__(self, c):
+        self.dir = nas_path(c, 'NAS_UPDATES') if mount_nas(c) else None
+
+    def ok(self):
+        return self.dir and os.path.exists(os.path.join(self.dir, 'manifest.json'))
+
+    def fetch(self, name, dest):
+        shutil.copyfile(os.path.join(self.dir, name), dest)
+
+
+class GitHubSource:
+    name = 'GitHub'
+
+    def __init__(self, c):
+        self.repo = c.get('UPDATE_REPO') or 'astrog21/arcade'
+        self.token = c.get('GITHUB_TOKEN', '')
+        self.assets = {}
+
+    def _req(self, url, accept='application/vnd.github+json'):
+        h = dict(UA, Accept=accept)
+        if self.token:
+            h['Authorization'] = f'Bearer {self.token}'
+        return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=60)
+
+    def ok(self):
+        try:
+            rel = json.load(self._req(f'https://api.github.com/repos/{self.repo}/releases/latest'))
+        except Exception as e:  # noqa
+            log('GitHub:', e)
+            return False
+        self.assets = {a['name']: a['url'] for a in rel.get('assets', [])}
+        return 'manifest.json' in self.assets
+
+    def fetch(self, name, dest):
+        with self._req(self.assets[name], accept='application/octet-stream') as r, open(dest, 'wb') as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+
+
+def installed_versions():
+    vs = set()
+    for p in glob.glob(os.path.join(ESP_LINUX, 'arcade-*.efi')):
+        v = os.path.basename(p)[len('arcade-'):-len('.efi')].split('+')[0]
+        vs.add(v)
+    return vs
+
+
+def prune(keep):
+    """Keep only the running version and the newest one."""
+    for p in glob.glob(os.path.join(ESP_LINUX, 'arcade-*.efi')):
+        v = os.path.basename(p)[len('arcade-'):-len('.efi')].split('+')[0]
+        if v not in keep:
+            os.remove(p)
+    for p in glob.glob(os.path.join(SYSTEM_DIR, 'rootfs-*.squashfs')):
+        v = os.path.basename(p)[len('rootfs-'):-len('.squashfs')]
+        if v not in keep:
+            os.remove(p)
+
+
+def install(src):
+    work = os.path.join(SYSTEM_DIR, '.download')
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    mpath = os.path.join(work, 'manifest.json')
+    src.fetch('manifest.json', mpath)
+    src.fetch('manifest.json.sig', mpath + '.sig')
+    if not verify_sig(mpath, open(mpath + '.sig').read()):
+        status(f'Ignored an update from {src.name}: bad signature')
+        return None
+    man = json.load(open(mpath))
+    v = man['version']
+    cur = current_version()
+    if version_key(v) <= version_key(cur) or v in installed_versions():
+        status(f'Up to date ({cur})', available=v)
+        return None
+    free = shutil.disk_usage(SYSTEM_DIR).free
+    need = sum(f['size'] for f in man['files'].values())
+    if free < need * 1.2:
+        status(f'Not enough space for update {v}')
+        return None
+    for name, meta in man['files'].items():
+        dest = os.path.join(work, name)
+        src.fetch(name, dest)
+        if sha256(dest) != meta['sha256']:
+            status(f'Update {v}: {name} failed its checksum, will retry')
+            return None
+    # System image first, boot entry last: the entry only appears when
+    # everything it needs is in place. "+3" = three tries before it's
+    # considered bad and the previous version boots instead.
+    os.replace(os.path.join(work, f'rootfs-{v}.squashfs'), os.path.join(SYSTEM_DIR, f'rootfs-{v}.squashfs'))
+    os.makedirs(ESP_LINUX, exist_ok=True)
+    tmp = os.path.join(ESP_LINUX, f'.arcade-{v}.efi.tmp')
+    shutil.copyfile(os.path.join(work, f'arcade-{v}.efi'), tmp)
+    os.sync()
+    os.replace(tmp, os.path.join(ESP_LINUX, f'arcade-{v}+3.efi'))
+    os.sync()
+    shutil.rmtree(work, ignore_errors=True)
+    prune({cur, v})
+    status(f'Update {v} installed — starts next time the cabinet restarts', pending=v)
+    return v
+
+
+def maybe_restart(c):
+    s = read_json(STATUS, {}) or {}
+    pending = s.get('pending')
+    if not pending or pending == current_version():
+        return
+    hour = time.localtime().tm_hour
+    start = int(c.get('UPDATE_RESTART_HOUR') or 3)
+    if start <= hour < 6 and idle_for() > 15 * 60:
+        status(f'Restarting to finish update {pending}', pending=pending)
+        run(['systemctl', 'reboot'])
+
+
+def main():
+    c = config()
+    s = read_json(STATUS, {}) or {}
+    if s.get('pending') == current_version():
+        status(f'Running {current_version()}', pending=None)
+    os.makedirs(SYSTEM_DIR, exist_ok=True)
+    for src in (NasSource(c), GitHubSource(c)):
+        try:
+            if src.ok():
+                if install(src) or (read_json(STATUS, {}) or {}).get('message', '').startswith('Up to date'):
+                    break
+        except Exception as e:  # noqa
+            status(f'Update check via {src.name} failed: {e}')
+    else:
+        if not (read_json(STATUS, {}) or {}).get('message'):
+            status('No update source reachable')
+    maybe_restart(c)
+
+
+if __name__ == '__main__':
+    main()

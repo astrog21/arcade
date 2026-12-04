@@ -1,0 +1,6 @@
+#!/bin/sh
+# X session: no screen blanking, then the front end, full screen.
+xset s off s noblank -dpms 2>/dev/null
+xsetroot -solid black 2>/dev/null
+export ARCADE_DATA=/data ELECTRON_DISABLE_SECURITY_WARNINGS=1
+exec /opt/arcade/app/arcade --enable-gpu-rasterization --ozone-platform=x11 2>>/data/logs/frontend.log

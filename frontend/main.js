@@ -93,9 +93,34 @@ ipcMain.handle('play', (_e, id) => {
     if (!DEV) win.setKiosk(true);
     win.webContents.send('game-ended', { id, ok: !res.code || res.seconds > 20, error: res.error });
   });
-  if (ok) setTimeout(() => { if (mame.running()) win.hide(); }, 600);
+  if (ok) { activity('playing'); setTimeout(() => { if (mame.running()) win.hide(); }, 600); }
   return ok;
 });
+// What the cabinet is doing, for the updater (it only restarts when idle).
+function activity(screen) {
+  try {
+    fs.mkdirSync('/run/arcade', { recursive: true });
+    fs.writeFileSync('/run/arcade/activity.json', JSON.stringify({ screen, lastInput: Date.now() / 1000 }));
+  } catch {}
+}
+let lastActivity = 0;
+ipcMain.on('activity', (_e, screen) => {
+  const t = Date.now();
+  if (screen === 'input' && t - lastActivity < 30000) return;
+  lastActivity = t;
+  activity(mame.running() ? 'playing' : screen);
+});
+
+// A finished NAS sync or ROM check → reload the list (the renderer waits
+// until nobody is mid-game).
+function watchLibrary() {
+  let t = null;
+  const kick = () => { clearTimeout(t); t = setTimeout(() => { library.load(); win && win.webContents.send('library-changed'); }, 3000); };
+  for (const f of [path.join(paths.cache, 'verify.json'), paths.syncStatus]) {
+    try { fs.watchFile(f, { interval: 20000 }, kick); } catch {}
+  }
+}
+
 ipcMain.on('ready', () => {
   // Tells systemd (via arcade-session) that the front end came up, which is
   // what lets a freshly installed update count as a good boot.
@@ -107,6 +132,7 @@ app.whenReady().then(() => {
   registerMedia();
   createWindow();
   watchExitHold();
+  watchLibrary();
   // Make sure MAME's controls match the panel even before anyone runs the wizard.
   try { controls.writeMameDefaults(controls.load().mapping); } catch {}
 });

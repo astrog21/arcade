@@ -1,0 +1,11 @@
+[Unit]
+Description=Arcade: copy games and media from the NAS
+After=network-online.target arcade-config.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/arcade-sync
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=12h

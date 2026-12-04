@@ -1,0 +1,128 @@
+"""Shared helpers for the cabinet's system scripts (config, sync, verify, update)."""
+import json
+import os
+import re
+import subprocess
+import time
+from datetime import datetime, timezone
+
+EFI = '/efi'
+CONF = os.path.join(EFI, 'arcade.conf')
+DATA = '/data'
+SECRETS = os.path.join(DATA, 'state', 'secrets.conf')
+STATE = os.path.join(DATA, 'state')
+CACHE = os.path.join(DATA, 'cache')
+SYSTEM_DIR = os.path.join(DATA, 'system')
+GAMEDB = '/opt/arcade/gamedb.json'
+RUN = '/run/arcade'
+SECRET_KEYS = ('WIFI_PASSWORD', 'NAS_PASSWORD', 'GITHUB_TOKEN')
+KEY_RE = re.compile(r'^([A-Z][A-Z0-9_]*)=(.*)$')
+
+
+def now_iso():
+    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def _parse(path):
+    out = {}
+    try:
+        with open(path, encoding='utf-8-sig', errors='replace') as f:
+            for line in f:
+                m = KEY_RE.match(line.strip().replace('\r', ''))
+                if m:
+                    out[m.group(1)] = m.group(2).strip()
+    except FileNotFoundError:
+        pass
+    return out
+
+
+def config():
+    """arcade.conf merged with passwords already moved into /data."""
+    c = _parse(CONF)
+    s = _parse(SECRETS)
+    for k in SECRET_KEYS:
+        if not c.get(k) or c.get(k) == '(saved)':
+            c[k] = s.get(k, '')
+    return c
+
+
+def write_json(path, value):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(value, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    try:
+        os.chmod(path, 0o644)
+    except OSError:
+        pass
+
+
+def read_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def run(cmd, check=False, **kw):
+    return subprocess.run(cmd, check=check, text=True, capture_output=True, **kw)
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def current_version():
+    try:
+        return open(os.path.join(RUN, 'version')).read().strip()
+    except OSError:
+        return open('/opt/arcade/VERSION').read().strip()
+
+
+def activity():
+    """What the front end is doing: {'screen': ..., 'lastInput': epoch seconds}."""
+    return read_json(os.path.join(RUN, 'activity.json'), {}) or {}
+
+
+def idle_for():
+    a = activity()
+    if a.get('screen') == 'playing':
+        return 0
+    return time.time() - (a.get('lastInput') or 0)
+
+
+def version_key(v):
+    return [int(x) if x.isdigit() else x for x in re.split(r'[.\-]', v)]
+
+
+NAS_MOUNT = os.path.join(RUN, 'nas')
+
+
+def mount_nas(c):
+    """Mount the NAS share read-only at /run/arcade/nas. Returns True on success."""
+    if os.path.ismount(NAS_MOUNT):
+        return True
+    if not (c.get('NAS_HOST') and c.get('NAS_SHARE')):
+        return False
+    os.makedirs(NAS_MOUNT, exist_ok=True)
+    cred = os.path.join(RUN, 'nas.cred')
+    with open(os.open(cred, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
+        f.write(f"username={c.get('NAS_USER') or 'guest'}\npassword={c.get('NAS_PASSWORD', '')}\n")
+    src = f"//{c['NAS_HOST']}/{c['NAS_SHARE']}"
+    for vers in ('3.0', '2.1', '2.0'):
+        r = run(['mount', '-t', 'cifs', src, NAS_MOUNT, '-o',
+                 f'ro,credentials={cred},vers={vers},iocharset=utf8,uid=0,gid=0,file_mode=0444,dir_mode=0555,nobrl,cache=loose'])
+        if r.returncode == 0:
+            return True
+        last = r.stderr.strip()
+    log('NAS mount failed:', last)
+    return False
+
+
+def nas_path(c, key):
+    rel = (c.get(key) or '').strip().strip('/\\').replace('\\', '/')
+    return os.path.join(NAS_MOUNT, rel) if rel else None

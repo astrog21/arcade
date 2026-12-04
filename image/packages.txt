@@ -1,0 +1,83 @@
+# Installed into the image with --no-install-recommends. One package per line.
+# Kernel + boot
+linux-image-generic
+linux-modules-extra-generic
+initramfs-tools
+systemd-boot-efi
+systemd-boot
+cloud-guest-utils
+e2fsprogs
+dosfstools
+# NVIDIA GTX 1650: prebuilt signed kernel modules + userspace, no DKMS
+linux-modules-nvidia-580-generic
+nvidia-kernel-common-580
+nvidia-utils-580
+libnvidia-gl-580
+libnvidia-cfg1-580
+libnvidia-decode-580
+xserver-xorg-video-nvidia-580
+# Firmware (pruned to Realtek Wi-Fi/LAN/Bluetooth in build.sh)
+linux-firmware
+wireless-regdb
+# Display + sound
+xserver-xorg-core
+xserver-xorg-input-libinput
+xserver-xorg-video-fbdev
+xserver-xorg-video-modesetting
+xinit
+x11-xserver-utils
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+alsa-utils
+# Network + NAS
+network-manager
+wpasupplicant
+iw
+cifs-utils
+rsync
+openssh-server
+ca-certificates
+curl
+openssl
+# MAME runtime
+libsdl2-2.0-0
+libsdl2-ttf-2.0-0
+libfontconfig1
+libpulse0
+libgl1
+libegl1
+libgles2
+libasound2t64
+libxinerama1
+libxi6
+fonts-dejavu-core
+# Electron runtime
+libnss3
+libgbm1
+libgtk-3-0t64
+libxss1
+libxtst6
+libatk-bridge2.0-0t64
+libcups2t64
+libdrm2
+libxkbcommon0
+libxrandr2
+libxcomposite1
+libxdamage1
+libnotify4
+libsecret-1-0
+# Tools
+sudo
+zstd
+jq
+procps
+less
+nano
+kbd
+locales
+tzdata
+python3
+xserver-xorg-legacy
+gdisk

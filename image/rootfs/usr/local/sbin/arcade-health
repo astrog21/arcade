@@ -1,0 +1,21 @@
+#!/bin/sh
+# Part of boot-complete.target: a boot only counts as good once the front end
+# has drawn the game list. If it doesn't within 3 minutes, this version's boot
+# entry is marked bad and the cabinet restarts into the previous version.
+for i in $(seq 1 180); do
+	[ -f /run/arcade/frontend-ready ] && exit 0
+	sleep 1
+done
+echo "arcade-health: front end never came up; rolling back" >&2
+v=$(cat /run/arcade/version 2>/dev/null)
+for f in /efi/EFI/Linux/arcade-"$v"+*.efi; do
+	[ -e "$f" ] || continue
+	# "+0-N" = no tries left: systemd-boot sorts it last and boots the previous version.
+	mv "$f" "/efi/EFI/Linux/arcade-$v+0-3.efi"
+done
+# Only roll back if there is something to roll back to.
+if ls /efi/EFI/Linux/arcade-*.efi 2>/dev/null | grep -v "arcade-$v[+.]" | grep -v '+0-' >/dev/null; then
+	sync
+	systemctl reboot
+fi
+exit 1
