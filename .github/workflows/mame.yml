@@ -57,7 +57,7 @@ jobs:
             OVERRIDE_CC=clang OVERRIDE_CXX=clang++ \
             ARCHOPTS="-fuse-ld=lld" LDOPTS="-fuse-ld=lld" \
             OPTIMIZE=2 SYMBOLS=0 STRIP_SYMBOLS=1 NOWERROR=1 TOOLS=0 \
-            USE_QTDEBUG=0 NO_USE_MIDI=1 \
+            USE_QTDEBUG=0 \
             2>&1 | grep -E "^(Linking|Archiving|.*error)" || true
           test -x arcade && mv arcade mame
       - name: Package
