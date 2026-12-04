@@ -20,7 +20,7 @@ def own(path):
 def folders():
     for d in ('roms', 'media/snap', 'media/marquee', 'media/wheel', 'system', 'cache', 'logs'):
         os.makedirs(os.path.join(DATA, d), exist_ok=True)
-    for d in ('state', 'mame', 'cache'):
+    for d in ('state', 'mame', 'cache', 'logs'):
         p = os.path.join(DATA, d)
         os.makedirs(p, exist_ok=True)
         own(p)

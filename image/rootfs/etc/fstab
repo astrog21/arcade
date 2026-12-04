@@ -1,4 +1,4 @@
 # The system root is set up by the initramfs (squashfs + RAM overlay) and the
 # data partition is mounted there at /data. The boot partition holds the
 # boot loader, the boot entries and arcade.conf.
-LABEL=ARCADE-BOOT  /efi  vfat  umask=0077,noatime,nofail,x-systemd.device-timeout=10s  0  2
+LABEL=ARCADE-BOOT  /efi  vfat  umask=0077,noatime,nofail,x-systemd.device-timeout=45s  0  2

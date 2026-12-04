@@ -43,6 +43,23 @@ const power = (what) => run('sudo', ['-n', '/usr/bin/systemctl', what === 'off' 
 const syncNow = () => run('sudo', ['-n', '/usr/bin/systemctl', 'start', '--no-block', 'arcade-sync.service']);
 const updateNow = () => run('sudo', ['-n', '/usr/bin/systemctl', 'start', '--no-block', 'arcade-update.service']);
 
+async function installTargets() {
+  const out = await run('sudo', ['-n', '/usr/local/sbin/arcade-install', '--list']);
+  try { return JSON.parse(out); } catch { return null; }
+}
+
+// Streams progress lines to onLine; resolves true when it finished cleanly.
+function installTo(disk, onLine) {
+  return new Promise((resolve) => {
+    const { spawn } = require('child_process');
+    const p = spawn('sudo', ['-n', '/usr/local/sbin/arcade-install', '--yes', disk]);
+    let tail = '';
+    const feed = (b) => { tail += b; const parts = tail.split('\n'); tail = parts.pop(); parts.filter(Boolean).forEach(onLine); };
+    p.stdout.on('data', feed); p.stderr.on('data', feed);
+    p.on('exit', (code) => { if (tail) onLine(tail); resolve(code === 0); });
+  });
+}
+
 function ips() {
   const out = [];
   for (const [name, addrs] of Object.entries(os.networkInterfaces())) {
@@ -64,4 +81,4 @@ function status(library) {
   };
 }
 
-module.exports = { settings, saveSettings, getVolume, setVolume, power, syncNow, updateNow, status };
+module.exports = { installTargets, installTo, settings, saveSettings, getVolume, setVolume, power, syncNow, updateNow, status };

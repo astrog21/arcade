@@ -88,14 +88,31 @@ in_root apt-get update -qq
 in_root apt-get -y -qq -o Dpkg::Options::=--force-confold dist-upgrade
 in_root apt-get -y -qq -o Dpkg::Options::=--force-confold install $PKGS
 
-log "firmware: keep only what this PC needs (Realtek Wi-Fi/LAN/BT, NVIDIA GSP)"
-if [ -d "$ROOT/lib/firmware" ]; then
-	find "$ROOT/lib/firmware" -mindepth 1 -maxdepth 1 \
+log "trim: firmware, kernel drivers and GPU compute libraries this cabinet never uses"
+# This PC: NVIDIA GTX 1650 + Realtek LAN/Wi-Fi/Bluetooth (B560M DS3H AC).
+if [ -d "$ROOT/usr/lib/firmware" ]; then
+	find "$ROOT/usr/lib/firmware" -mindepth 1 -maxdepth 1 \
 		! -name 'rtw88' ! -name 'rtw89' ! -name 'rtl_nic' ! -name 'rtl_bt' ! -name 'rtlwifi' \
-		! -name 'nvidia' ! -name 'regulatory.db*' ! -name 'iwlwifi-*' ! -name 'intel' ! -name 'i915' \
-		! -name 'amdgpu' ! -name 'radeon' \
-		-exec rm -rf {} +
+		! -name 'nvidia' ! -name 'regulatory.db*' -exec rm -rf {} +
 fi
+KMOD=$(ls -d "$ROOT"/usr/lib/modules/*/kernel | sort -V | tail -1)
+for d in drivers/infiniband drivers/gpu/drm/amd drivers/gpu/drm/radeon drivers/gpu/drm/nouveau \
+	drivers/gpu/drm/xe drivers/gpu/drm/i915 drivers/staging drivers/media drivers/isdn drivers/iio \
+	drivers/comedi drivers/scsi/lpfc drivers/scsi/qla2xxx drivers/scsi/qla4xxx drivers/scsi/mpt3sas \
+	drivers/scsi/megaraid drivers/scsi/aacraid drivers/scsi/bfa drivers/scsi/be2iscsi drivers/scsi/csiostor \
+	drivers/net/ethernet/mellanox drivers/net/ethernet/chelsio drivers/net/ethernet/qlogic \
+	drivers/net/ethernet/cavium drivers/net/ethernet/huawei drivers/net/ethernet/netronome \
+	drivers/net/ethernet/sfc drivers/net/ethernet/intel/ice drivers/net/ethernet/intel/i40e \
+	drivers/net/ethernet/intel/ixgbe drivers/net/ethernet/broadcom/bnxt drivers/net/ethernet/marvell \
+	drivers/net/wireless/ath drivers/net/wireless/intel drivers/net/wireless/mediatek \
+	drivers/net/wireless/marvell drivers/net/wireless/broadcom drivers/net/wireless/ti \
+	drivers/net/can drivers/net/wan sound/soc net/sunrpc fs/ocfs2 fs/gfs2 fs/ceph fs/nfs fs/nfsd fs/xfs fs/btrfs fs/bcachefs; do
+	rm -rf "${KMOD:?}/$d"
+done
+rm -f "$ROOT"/usr/lib/x86_64-linux-gnu/libcuda.so* "$ROOT"/usr/lib/x86_64-linux-gnu/libnvidia-opencl.so* \
+	"$ROOT"/usr/lib/x86_64-linux-gnu/libnvoptix.so* "$ROOT"/usr/lib/x86_64-linux-gnu/libnvidia-rtcore.so* \
+	"$ROOT"/usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so* "$ROOT"/usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so* \
+	"$ROOT"/usr/lib/x86_64-linux-gnu/libcudadebugger.so*
 
 # ---------------------------------------------------------------- our files
 log "users and system files"
@@ -126,9 +143,14 @@ cp "$GAMEDB" "$ROOT/opt/arcade/gamedb.json"
 echo "$VERSION" > "$ROOT/opt/arcade/VERSION"
 
 log "services"
-in_root systemctl enable arcade-config.service arcade-session.service arcade-health.service \
-	arcade-sync.timer arcade-update.timer arcade-firstboot.service NetworkManager.service \
-	systemd-timesyncd.service 2>/dev/null || true
+for u in arcade-config.service arcade-session.service arcade-health.service arcade-sync.timer \
+	arcade-update.timer arcade-firstboot.service NetworkManager.service systemd-timesyncd.service \
+	systemd-networkd-wait-online.service; do
+	in_root systemctl enable "$u" >/dev/null 2>&1 || echo "  (not enabling $u)"
+done
+# NetworkManager's wait-online, not networkd's, decides network-online.target.
+in_root systemctl disable systemd-networkd-wait-online.service >/dev/null 2>&1 || true
+in_root systemctl enable NetworkManager-wait-online.service >/dev/null 2>&1 || true
 in_root systemctl disable ssh.service ssh.socket 2>/dev/null || true
 in_root systemctl mask getty@tty1.service apt-daily.timer apt-daily-upgrade.timer \
 	motd-news.timer e2scrub_reread.service 2>/dev/null || true
@@ -139,6 +161,14 @@ ln -sf /usr/share/zoneinfo/Australia/Sydney "$ROOT/etc/localtime"
 echo "Australia/Sydney" > "$ROOT/etc/timezone"
 # The ESP (with arcade.conf and the boot entries) is mounted at /efi.
 mkdir -p "$ROOT/efi"
+
+if [ -n "${DEBUG_IMAGE:-}" ]; then
+	# Test builds only: root shell on the serial port, kernel messages there too.
+	in_root passwd -d root >/dev/null
+	mkdir -p "$ROOT/etc/systemd/system/serial-getty@ttyS0.service.d"
+	printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin root --keep-baud 115200 %%I $TERM\n' \
+		> "$ROOT/etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf"
+fi
 
 log "initramfs"
 KVER=$(ls "$ROOT/lib/modules" | sort -V | tail -1)
@@ -155,7 +185,7 @@ ln -sf ../run/systemd/resolve/stub-resolv.conf "$ROOT/etc/resolv.conf" 2>/dev/nu
 cleanup
 
 log "boot entry (unified kernel image)"
-CMDLINE="boot=arcade arcade.version=$VERSION quiet loglevel=3 udev.log_level=3 rd.udev.log_level=3 vt.global_cursor_default=0 consoleblank=0 nvidia-drm.modeset=1 systemd.show_status=false"
+CMDLINE="boot=arcade arcade.version=$VERSION${DEBUG_IMAGE:+ console=tty0 console=ttyS0,115200} quiet loglevel=3 udev.log_level=3 rd.udev.log_level=3 vt.global_cursor_default=0 consoleblank=0 nvidia-drm.modeset=1 systemd.show_status=false"
 ukify build \
 	--linux "$ROOT/boot/vmlinuz-$KVER" \
 	--initrd "$ROOT/boot/initrd.img-$KVER" \

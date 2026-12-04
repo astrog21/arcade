@@ -1,0 +1,77 @@
+# Builds a complete cabinet release and publishes it as a GitHub release.
+# Cabinets pick it up on their own overnight (signed; see docs/UPDATES.md).
+#
+# Run it from Actions › "Release" › Run workflow, or push a tag like v2026.12.20.1.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (YYYY.MM.DD.N). Blank = today's date + run number."
+        required: false
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: v
+        run: |
+          V="${{ github.event.inputs.version }}"
+          [ -n "$V" ] || { [ "${GITHUB_REF_TYPE}" = tag ] && V="${GITHUB_REF_NAME#v}"; }
+          [ -n "$V" ] || V="$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "mame=$(cat mame/VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Signing key present?
+        env:
+          KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::Add the UPDATE_SIGNING_KEY secret (see docs/UPDATES.md)"; exit 1; }
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/signing.key"
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq debootstrap squashfs-tools systemd-ukify systemd-boot-efi \
+            mtools dosfstools gdisk zstd e2fsprogs
+
+      - name: MAME (from the "Build MAME" workflow's release)
+        run: |
+          gh release download "mame-${{ steps.v.outputs.mame }}" -D mame-dl
+          ls -la mame-dl
+
+      - name: Game list
+        run: |
+          python3 tools/build-gamedb.py mame-dl/mame-*-listxml.xml.zst -o gamedb.json \
+            --mame-version "0.${{ steps.v.outputs.mame }}" --report gamedb-report.txt
+
+      - name: Front end
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: System image
+        run: |
+          sudo MAME_TARBALL="$(ls $PWD/mame-dl/mame-*-linux-x86_64.tar.zst)" GAMEDB="$PWD/gamedb.json" \
+            SIGNING_KEY="$RUNNER_TEMP/signing.key" image/build.sh "${{ steps.v.outputs.version }}" out
+          sudo image/mkdisk.sh out "${{ steps.v.outputs.version }}"
+          sudo zstd -T0 -12 --rm "out/arcade-${{ steps.v.outputs.version }}-usb.img"
+          sudo chown -R "$USER" out
+
+      - name: Publish
+        run: |
+          V=${{ steps.v.outputs.version }}
+          cd out
+          gh release create "v$V" --title "Arcade $V" --notes-file ../gamedb-report.txt \
+            manifest.json manifest.json.sig "arcade-$V.efi" "rootfs-$V.squashfs" "arcade-$V-usb.img.zst"

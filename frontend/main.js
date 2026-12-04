@@ -84,6 +84,10 @@ ipcMain.handle('action', async (_e, name) => {
   if (name === 'sync') return system.syncNow();
   if (name === 'update') return system.updateNow();
   if (name === 'rescan') return library.load();
+  if (name === 'install-targets') return system.installTargets();
+  if (name.startsWith('install:')) {
+    return system.installTo(name.slice(8), (line) => win.webContents.send('install-progress', line));
+  }
   return null;
 });
 ipcMain.handle('play', (_e, id) => {

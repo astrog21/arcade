@@ -1,7 +1,6 @@
 # Installed into the image with --no-install-recommends. One package per line.
 # Kernel + boot
 linux-image-generic
-linux-modules-extra-generic
 initramfs-tools
 systemd-boot-efi
 systemd-boot
@@ -81,3 +80,6 @@ tzdata
 python3
 xserver-xorg-legacy
 gdisk
+efibootmgr
+parted
+systemd-timesyncd

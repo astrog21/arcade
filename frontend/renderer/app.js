@@ -389,7 +389,7 @@ async function finishMapping() {
 }
 
 /* ---------- menu ---------- */
-let adminIdx = 0, adminItems = [], confirmAt = null;
+let adminIdx = 0, adminItems = [], confirmAt = null, confirmCount = 0;
 async function openAdmin() {
   closeWheel();
   const vol = await api.volume();
@@ -409,6 +409,26 @@ async function openAdmin() {
   adminIdx = 0; confirmAt = null;
   $('admin').classList.add('active');
   drawAdmin();
+  // Booted from the USB stick with an internal drive present → offer to move
+  // the cabinet onto it (this erases that drive, so it asks twice).
+  api.action('install-targets').then((t) => {
+    if (!t || !t.bootIsUsb || !t.targets.length || !$('admin').classList.contains('active')) return;
+    const d = t.targets[0];
+    adminItems.splice(adminItems.length - 3, 0, {
+      id: 'install', label: `Install onto ${d.model} (${d.sizeGB} GB) — erases it`, confirm: true, twice: true,
+      run: async () => {
+        closeAdmin();
+        $('launchTitle').textContent = 'Installing…';
+        $('launching').querySelector('.launch-sub').textContent = 'Keep the cabinet switched on.';
+        $('launching').classList.add('active');
+        S.busy = true;
+        const ok = await api.action('install:' + d.path);
+        $('launching').querySelector('.launch-sub').textContent = ok ? 'Done. Shut down, take out the USB stick, then switch on.' : 'Install failed — the USB stick still works as before.';
+        setTimeout(() => { $('launching').classList.remove('active'); S.busy = false; }, ok ? 600000 : 8000);
+      },
+    });
+    drawAdmin();
+  });
   const st = await api.status();
   const ago = (iso) => { if (!iso) return 'never'; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
   $('adminStatus').innerHTML = [
@@ -420,7 +440,7 @@ async function openAdmin() {
 }
 function drawAdmin() {
   $('adminItems').innerHTML = adminItems.map((it, i) =>
-    `<div class="ai${i === adminIdx ? ' on' : ''}"><span>${esc(confirmAt === i ? `Press again to ${it.label.toLowerCase()}` : it.label)}</span><span class="val">${it.val ? esc(it.val()) : (it.adjust ? '' : '›')}</span></div>`).join('');
+    `<div class="ai${i === adminIdx ? ' on' : ''}"><span>${esc(confirmAt === i ? (it.twice && confirmCount < 1 ? 'This erases that drive (Windows too). Press again…' : `Press again to ${it.label.split(' — ')[0].toLowerCase()}`) : it.label)}</span><span class="val">${it.val ? esc(it.val()) : (it.adjust ? '' : '›')}</span></div>`).join('');
 }
 function closeAdmin() { $('admin').classList.remove('active'); confirmAt = null; }
 async function adminKey(a) {
@@ -428,7 +448,8 @@ async function adminKey(a) {
   if (a === 'up' || a === 'down') { adminIdx = (adminIdx + (a === 'up' ? -1 : 1) + adminItems.length) % adminItems.length; confirmAt = null; }
   else if ((a === 'left' || a === 'right') && it.adjust) await it.adjust(a === 'left' ? -1 : 1);
   else if (a === 'b1' || a === 'start') {
-    if (it.confirm && confirmAt !== adminIdx) confirmAt = adminIdx;
+    if (it.confirm && confirmAt !== adminIdx) { confirmAt = adminIdx; confirmCount = 0; }
+    else if (it.twice && confirmCount < 1) confirmCount++;
     else if (it.run) return it.run();
   } else if (a === 'b3' || a === 'back') return closeAdmin();
   drawAdmin();
@@ -509,6 +530,8 @@ addEventListener('keyup', (e) => {
   if (act.a === 'left' || act.a === 'right') { clearTimeout(lrHoldT); closeWheel(); }
   if (act.a === 'up' || act.a === 'down') held.ud = 0;
 });
+
+api.on('install-progress', (line) => { $('launching').querySelector('.launch-sub').textContent = line; });
 
 api.on('library-changed', async () => {
   // New games from the NAS or a finished ROM check: refresh quietly, keeping
