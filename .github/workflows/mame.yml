@@ -44,16 +44,22 @@ jobs:
       - name: Fetch source
         if: steps.v.outputs.exists != '1'
         run: git clone --depth 1 --branch "mame${{ steps.v.outputs.ver }}" https://github.com/mamedev/mame src
+      - name: Arcade-only driver list
+        if: steps.v.outputs.exists != '1'
+        run: python3 tools/mame-arcade-filter.py src > src/arcade.flt
       - name: Compile
         if: steps.v.outputs.exists != '1'
         working-directory: src
         run: |
-          make -j"$(nproc)" OVERRIDE_CC=clang OVERRIDE_CXX=clang++ \
+          # Only drivers with games in genres the cabinet keeps (about a quarter
+          # of MAME's sources), which roughly halves the build time.
+          make -j"$(nproc)" SUBTARGET=arcade SOURCEFILTER=arcade.flt \
+            OVERRIDE_CC=clang OVERRIDE_CXX=clang++ \
             ARCHOPTS="-fuse-ld=lld" LDOPTS="-fuse-ld=lld" \
             OPTIMIZE=2 SYMBOLS=0 STRIP_SYMBOLS=1 NOWERROR=1 TOOLS=0 \
             USE_QTDEBUG=0 NO_USE_MIDI=1 \
             2>&1 | grep -E "^(Linking|Archiving|.*error)" || true
-          test -x mame
+          test -x arcade && mv arcade mame
       - name: Package
         if: steps.v.outputs.exists != '1'
         working-directory: src
@@ -73,6 +79,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=${{ steps.v.outputs.ver }}
+          gh release view "mame-$V" >/dev/null 2>&1 && { echo "already published by another run"; exit 0; }
           gh release create "mame-$V" --title "MAME 0.${V#0} for the cabinet" \
             --notes "MAME built for Ubuntu 24.04 x86-64 (used by the image build)." \
             "mame-$V-linux-x86_64.tar.zst" "mame-$V-listxml.xml.zst"
