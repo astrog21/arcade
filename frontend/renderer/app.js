@@ -130,7 +130,7 @@ function drawDetail() {
   $('ctrl').textContent = g.controlsText || '';
   $('played').textContent = g.plays ? `${g.plays} time${g.plays === 1 ? '' : 's'}` : 'Not yet';
   $('favline').classList.toggle('on', !!g.favourite);
-  $('variants').textContent = g.hiddenVariants ? `${g.hiddenVariants} other version${g.hiddenVariants === 1 ? '' : 's'} hidden · showing ${g.versionLabel || 'the best version'}` : '';
+  $('variants').textContent = g.hiddenVariants ? `${g.hiddenVariants} other version${g.hiddenVariants === 1 ? '' : 's'} hidden · showing ${g.versionLabel ? 'the ' + g.versionLabel + ' version' : 'the best version'}` : '';
   const mq = $('marquee'), img = mq.querySelector('img');
   mq.querySelector('.ph').textContent = g.title;
   if (g.marquee) { img.src = 'media://marquee/' + encodeURIComponent(g.marquee); mq.classList.add('has'); }

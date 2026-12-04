@@ -54,7 +54,7 @@ OK_CONTROLS = {'joy', 'doublejoy', 'only_buttons'}
 
 REGION_SCORE = [
     (r'\bWorld\b', 6), (r'\bUSA?\b|\bAmerica', 5), (r'\bEurope\b|\bUK\b', 4),
-    (r'\bAsia\b|\bAustralia\b', 3), (r'\bJapan\b', 1),
+    (r'\bAsia\b|\bAustralia\b|\bOceania\b', 3), (r'\bJapan\b', 1),
 ]
 
 
@@ -103,7 +103,7 @@ def sort_key(title):
 
 def version_label(desc):
     m = re.search(r'\(([^)]*)\)', desc)
-    return f'the {m.group(1)} version' if m else ''
+    return m.group(1) if m else ''
 
 
 def parse(listxml):
@@ -214,7 +214,7 @@ def controls_text(m):
     b = m['buttons']
     bt = f'{b} button' + ('' if b == 1 else 's') if b else 'no buttons'
     if 'doublejoy' in kinds:
-        return f'Twin joysticks · {bt}'
+        return 'Twin joysticks' + (f' · {bt}' if b else '')
     if 'joy' in kinds:
         ways = kinds['joy']
         if ways.startswith('4'):
@@ -281,7 +281,7 @@ def main():
         g = ok[0]
         p = machines.get(parent, g)
         genre = cat.get(g['name'], '').replace(' * Mature *', '')
-        others = [m['name'] for m in members if m['name'] != g['name']]
+        others = [m['name'] for m in members if m['name'] not in (g['name'], parent)]
         picked.append({
             'id': g['name'],
             'zip': parent,  # merged set: every version's ROMs are in the parent's zip
