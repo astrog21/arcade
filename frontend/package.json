@@ -1,0 +1,13 @@
+{
+  "name": "arcade-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Front end for Harry's MAME cabinet",
+  "main": "main.js",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "33.4.11" },
+  "dependencies": {
+    "@fontsource/chakra-petch": "5.1.0",
+    "@fontsource/inter": "5.1.0"
+  }
+}

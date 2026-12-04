@@ -1,0 +1,67 @@
+'use strict';
+// Cabinet housekeeping for the hidden admin menu: volume, power, sync, status.
+const { execFile } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const store = require('./store');
+const paths = require('./paths');
+
+const SETTINGS_DEFAULTS = {
+  snapVolume: 70,          // % of system volume for video snaps while browsing
+  attractAfterMinutes: 3,  // idle time before attract mode
+  attractSoundSeconds: 30, // attract mode goes silent after this
+  attractSwapSeconds: 20,  // a different game every N seconds
+};
+
+const SETTINGS = () => path.join(paths.state, 'settings.json');
+
+function settings() { return { ...SETTINGS_DEFAULTS, ...store.read(SETTINGS(), {}) }; }
+function saveSettings(patch) { const s = { ...settings(), ...patch }; store.write(SETTINGS(), s); return s; }
+
+function run(cmd, args) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout: 15000 }, (err, stdout) => resolve(err ? null : String(stdout).trim()));
+  });
+}
+
+async function getVolume() {
+  const out = await run('wpctl', ['get-volume', '@DEFAULT_AUDIO_SINK@']);
+  const m = out && /([0-9.]+)/.exec(out);
+  return m ? Math.round(parseFloat(m[1]) * 100) : null;
+}
+
+async function setVolume(pct) {
+  pct = Math.max(0, Math.min(100, Math.round(pct)));
+  await run('wpctl', ['set-volume', '@DEFAULT_AUDIO_SINK@', (pct / 100).toFixed(2)]);
+  return pct;
+}
+
+// Privileged actions go through sudo rules the image installs for exactly
+// these commands (see image/rootfs/etc/sudoers.d/arcade).
+const power = (what) => run('sudo', ['-n', '/usr/bin/systemctl', what === 'off' ? 'poweroff' : 'reboot']);
+const syncNow = () => run('sudo', ['-n', '/usr/bin/systemctl', 'start', '--no-block', 'arcade-sync.service']);
+const updateNow = () => run('sudo', ['-n', '/usr/bin/systemctl', 'start', '--no-block', 'arcade-update.service']);
+
+function ips() {
+  const out = [];
+  for (const [name, addrs] of Object.entries(os.networkInterfaces())) {
+    for (const a of addrs || []) if (a.family === 'IPv4' && !a.internal) out.push(`${a.address} (${name})`);
+  }
+  return out;
+}
+
+function status(library) {
+  let version = 'dev';
+  try { version = fs.readFileSync(paths.version, 'utf8').trim(); } catch {}
+  return {
+    version,
+    ips: ips(),
+    games: library.summary(),
+    sync: store.read(paths.syncStatus, null),
+    update: store.read(paths.updateStatus, null),
+    uptimeHours: Math.round(os.uptime() / 360) / 10,
+  };
+}
+
+module.exports = { settings, saveSettings, getVolume, setVolume, power, syncNow, updateNow, status };

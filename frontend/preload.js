@@ -1,0 +1,16 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('arcade', {
+  init: () => ipcRenderer.invoke('init'),
+  games: () => ipcRenderer.invoke('games'),
+  toggleFavourite: (id) => ipcRenderer.invoke('favourite', id),
+  play: (id) => ipcRenderer.invoke('play', id),
+  saveControls: (mapping) => ipcRenderer.invoke('controls:save', mapping),
+  settings: (patch) => ipcRenderer.invoke('settings', patch),
+  volume: (pct) => ipcRenderer.invoke('volume', pct),
+  status: () => ipcRenderer.invoke('status'),
+  action: (name) => ipcRenderer.invoke('action', name),
+  ready: () => ipcRenderer.send('ready'),
+  on: (event, fn) => ipcRenderer.on(event, (_e, data) => fn(data)),
+});

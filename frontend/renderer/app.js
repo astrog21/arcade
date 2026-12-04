@@ -1,0 +1,528 @@
+'use strict';
+/* Arcade front end — renderer. Vanilla JS on purpose: no framework between a
+   joystick press and the screen. */
+const api = window.arcade;
+const $ = (id) => document.getElementById(id);
+const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3 1.7-1.8 3.1-3 5.3-3 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>';
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const S = {
+  all: [], view: [], idx: 0, coll: 'all', mapping: null, settings: null, screen: 'browser',
+  busy: false, controlsConfigured: false, steps: [],
+};
+
+/* ---------- stage scaling ---------- */
+function fit() {
+  const s = Math.min(innerWidth / 1280, innerHeight / 720);
+  $('stage').style.transform = `scale(${s}) translate(-50%, -50%)`;
+}
+addEventListener('resize', fit);
+
+/* ---------- collections ---------- */
+const letterOf = (g) => { const c = (g.sortKey || g.title)[0].toUpperCase(); return c >= 'A' && c <= 'Z' ? c : '#'; };
+const byTitle = (a, b) => a.sortKey.localeCompare(b.sortKey);
+
+function collections() {
+  const out = [
+    { id: 'all', name: 'All games', games: S.all },
+    { id: 'fav', name: 'Favourites', games: S.all.filter((g) => g.favourite) },
+    { id: 'recent', name: 'Recently played', games: S.all.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed.localeCompare(a.lastPlayed)).slice(0, 60), ordered: true },
+    { id: 'most', name: 'Most played', games: S.all.filter((g) => g.plays > 0).sort((a, b) => b.plays - a.plays).slice(0, 60), ordered: true },
+    { id: 'two', name: '2-player games', games: S.all.filter((g) => g.players >= 2) },
+  ];
+  const genres = new Map();
+  for (const g of S.all) if (g.genre) { const k = g.genre.split(' / ')[0]; (genres.get(k) || genres.set(k, []).get(k)).push(g); }
+  [...genres.entries()].filter(([, v]) => v.length >= 8).sort((a, b) => b[1].length - a[1].length)
+    .forEach(([k, v]) => out.push({ id: 'genre:' + k, name: k, games: v }));
+  for (const [from, label] of [[1970, '1970s'], [1980, '1980s'], [1990, '1990s'], [2000, '2000s and later']]) {
+    const v = S.all.filter((g) => { const y = parseInt(g.year, 10); return y >= from && (from === 2000 || y < from + 10); });
+    if (v.length) out.push({ id: 'decade:' + from, name: label, games: v });
+  }
+  return out;
+}
+
+function setCollection(id, keepGameId) {
+  const c = collections().find((x) => x.id === id) || collections()[0];
+  S.coll = c.id;
+  S.collName = c.name;
+  S.ordered = !!c.ordered;
+  S.view = c.games;
+  const at = keepGameId ? S.view.findIndex((g) => g.id === keepGameId) : -1;
+  S.idx = at >= 0 ? at : 0;
+  drawChips(); drawRail(); drawList(); drawDetail();
+}
+
+/* ---------- browser ---------- */
+const ROWS = 11, MID = 5;
+let rowEls = [];
+
+function buildList() {
+  const list = $('list');
+  list.innerHTML = '';
+  rowEls = [];
+  for (let i = 0; i < ROWS; i++) {
+    const r = document.createElement('div');
+    r.className = 'row';
+    r.innerHTML = '<div class="stack"><div class="t"></div><div class="sub"></div></div><div class="r"><span class="h"></span><span class="y"></span></div>';
+    list.appendChild(r);
+    rowEls.push(r);
+  }
+}
+
+function drawList() {
+  for (let i = 0; i < ROWS; i++) {
+    const r = rowEls[i];
+    const n = S.view.length;
+    const j = S.idx + i - MID;
+    const g = n > ROWS ? S.view[((j % n) + n) % n] : S.view[j];
+    if (!g) { r.className = 'row blank'; continue; }
+    const d = Math.abs(i - MID);
+    r.className = 'row' + (d === 0 ? ' sel' : '');
+    r.style.opacity = d === 0 ? 1 : Math.max(0.32, 1 - d * 0.11);
+    r.querySelector('.t').textContent = g.title;
+    r.querySelector('.sub').textContent = [g.maker, g.year].filter(Boolean).join(' · ');
+    r.querySelector('.h').innerHTML = g.favourite ? HEART : '';
+    r.querySelector('.y').textContent = g.year || '';
+  }
+  const g = S.view[S.idx];
+  if (g && !S.ordered) highlightRail(letterOf(g));
+  $('empty').classList.toggle('hidden', S.view.length > 0);
+  if (!S.view.length) {
+    $('empty').innerHTML = S.coll === 'fav'
+      ? 'No favourites yet.<br>Press the <span class="dot b2 sm"></span> blue button on any game to add it.'
+      : S.all.length ? 'Nothing in this collection yet.' : 'No games found yet.<br>The cabinet copies games from the NAS on its own — check the Menu (hold 1P Start) for sync status.';
+  }
+}
+
+function drawChips() {
+  const fav = S.all.filter((g) => g.favourite).length;
+  const chips = [['all', `All games · ${S.all.length.toLocaleString()}`], ['fav', `Favourites · ${fav}`], ['recent', 'Recently played'], ['most', 'Most played']];
+  if (!chips.some(([id]) => id === S.coll)) chips.push([S.coll, S.collName]);
+  $('chips').innerHTML = chips.map(([id, label]) => `<div class="chip${id === S.coll ? ' on' : ''}">${esc(label)}</div>`).join('');
+}
+
+function drawRail() {
+  const has = new Set(S.view.map(letterOf));
+  $('rail').innerHTML = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((c) => `<span data-l="${c}" class="${has.has(c) ? 'has' : ''}">${c}</span>`).join('');
+  $('rail').style.visibility = S.ordered ? 'hidden' : 'visible';
+}
+let railOn = null;
+function highlightRail(l) {
+  if (railOn === l) return;
+  const rail = $('rail');
+  const prev = rail.querySelector('.on'); if (prev) prev.classList.remove('on');
+  const el = rail.querySelector(`[data-l="${l}"]`); if (el) el.classList.add('on');
+  railOn = l;
+}
+
+let snapTimer = null;
+function drawDetail() {
+  const g = S.view[S.idx];
+  const video = $('snap'), box = $('snapbox');
+  clearTimeout(snapTimer);
+  video.pause(); box.classList.remove('playing', 'waiting');
+  if (!g) { $('title').textContent = ''; return; }
+  $('title').textContent = g.title;
+  $('title').classList.toggle('long', g.title.length > 22);
+  $('maker').textContent = [g.maker, g.year].filter(Boolean).join(' · ');
+  $('genre').textContent = g.genre ? g.genre.replace(' / ', ' · ') : '—';
+  $('players').textContent = g.playersText || (g.players > 1 ? `1–${g.players}` : '1');
+  $('ctrl').textContent = g.controlsText || '';
+  $('played').textContent = g.plays ? `${g.plays} time${g.plays === 1 ? '' : 's'}` : 'Not yet';
+  $('favline').classList.toggle('on', !!g.favourite);
+  $('variants').textContent = g.hiddenVariants ? `${g.hiddenVariants} other version${g.hiddenVariants === 1 ? '' : 's'} hidden · showing ${g.versionLabel || 'the best version'}` : '';
+  const mq = $('marquee'), img = mq.querySelector('img');
+  mq.querySelector('.ph').textContent = g.title;
+  if (g.marquee) { img.src = 'media://marquee/' + encodeURIComponent(g.marquee); mq.classList.add('has'); }
+  else { img.removeAttribute('src'); mq.classList.remove('has'); }
+  if (g.snap) {
+    box.classList.add('waiting');
+    // Only start video once the selection settles, so fast scrolling stays fast.
+    snapTimer = setTimeout(() => {
+      video.src = 'media://snap/' + encodeURIComponent(g.snap);
+      video.muted = false;
+      video.volume = (S.settings.snapVolume || 70) / 100;
+      video.play().catch(() => {});
+    }, 400);
+  } else video.removeAttribute('src');
+}
+$('snap').addEventListener('playing', () => $('snapbox').classList.add('playing'));
+$('snap').addEventListener('error', () => $('snapbox').classList.remove('waiting', 'playing'));
+
+function move(delta) {
+  if (!S.view.length) return;
+  const n = S.view.length;
+  S.idx = ((S.idx + delta) % n + n) % n;
+  drawList(); drawDetail();
+}
+
+function jumpLetter(dir) {
+  if (!S.view.length) return;
+  if (S.ordered) return move(dir * 10);
+  const cur = letterOf(S.view[S.idx]);
+  const n = S.view.length;
+  let i = S.idx;
+  for (let k = 0; k < n; k++) {
+    i = (i + dir + n) % n;
+    if (letterOf(S.view[i]) !== cur) break;
+  }
+  if (dir < 0) { const l = letterOf(S.view[i]); while (i > 0 && letterOf(S.view[i - 1]) === l) i--; }
+  S.idx = i;
+  drawList(); drawDetail();
+}
+
+/* ---------- letter wheel (hold ◀▶) ---------- */
+let wheelLetters = [], wheelPos = 0, wheelTimer = null;
+function openWheel(dir) {
+  wheelLetters = [...new Set(S.view.map(letterOf))];
+  if (wheelLetters.length < 2) return;
+  wheelPos = Math.max(0, wheelLetters.indexOf(letterOf(S.view[S.idx])));
+  $('letters').classList.add('active');
+  spinWheel(dir);
+  wheelTimer = setInterval(() => spinWheel(dir), 170);
+}
+function spinWheel(dir) {
+  wheelPos = (wheelPos + dir + wheelLetters.length) % wheelLetters.length;
+  const sizes = [40, 56, 76, 104, 190, 104, 76, 56, 40], op = [0.18, 0.3, 0.45, 0.65, 1, 0.65, 0.45, 0.3, 0.18];
+  let html = '';
+  for (let k = -4; k <= 4; k++) {
+    const L = wheelLetters[(wheelPos + k + wheelLetters.length * 9) % wheelLetters.length];
+    html += `<span style="font-size:${sizes[k + 4]}px;opacity:${op[k + 4]};color:${k ? 'var(--text)' : 'var(--amber)'}">${L}</span>`;
+  }
+  $('wheel').innerHTML = html;
+  const L = wheelLetters[wheelPos];
+  const games = S.view.filter((g) => letterOf(g) === L);
+  $('lj-count').textContent = `${games.length} game${games.length === 1 ? '' : 's'} starting with ${L === '#' ? 'a number' : L}`;
+  $('lj-peek').innerHTML = games.slice(0, 8).map((g) => `<span>${esc(g.title)}</span>`).join('');
+}
+function closeWheel() {
+  clearInterval(wheelTimer); wheelTimer = null;
+  if (!$('letters').classList.contains('active')) return false;
+  $('letters').classList.remove('active');
+  const L = wheelLetters[wheelPos];
+  const i = S.view.findIndex((g) => letterOf(g) === L);
+  if (i >= 0) { S.idx = i; drawList(); drawDetail(); }
+  return true;
+}
+
+/* ---------- toast ---------- */
+let toastT = null;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ---------- playing ---------- */
+async function play(g) {
+  if (!g || S.busy) return;
+  S.busy = true;
+  stopAttract(true);
+  $('snap').pause();
+  $('launchTitle').textContent = g.title;
+  $('launching').classList.add('active');
+  const ok = await api.play(g.id);
+  if (!ok) { $('launching').classList.remove('active'); S.busy = false; }
+}
+api.on('game-ended', async ({ id, ok, error }) => {
+  $('launching').classList.remove('active');
+  S.busy = false;
+  await refreshGames(id);
+  if (!ok) toast("That game didn't start — it may need a ROM the NAS doesn't have.");
+  if (error) console.warn(error);
+  resetIdle();
+});
+
+async function refreshGames(keepId) {
+  S.all = await api.games();
+  setCollection(S.coll, keepId || (S.view[S.idx] || {}).id);
+}
+
+async function toggleFav() {
+  const g = S.view[S.idx]; if (!g) return;
+  const on = await api.toggleFavourite(g.id);
+  g.favourite = on;
+  const ga = S.all.find((x) => x.id === g.id); if (ga) ga.favourite = on;
+  toast(on ? `Added ${g.title} to favourites` : `Removed ${g.title} from favourites`);
+  if (S.coll === 'fav') setCollection('fav', g.id); else { drawChips(); drawList(); drawDetail(); }
+}
+
+function randomGame() {
+  if (!S.view.length) return;
+  S.idx = Math.floor(Math.random() * S.view.length);
+  drawList(); drawDetail();
+}
+
+/* ---------- collections screen ---------- */
+let colList = [], colIdx = 0;
+function openCollections() {
+  colList = collections();
+  colIdx = Math.max(0, colList.findIndex((c) => c.id === S.coll));
+  show('collections'); drawCollections();
+}
+function drawCollections() {
+  const top = Math.max(0, Math.min(colIdx - 6, colList.length - 13));
+  $('colList').innerHTML = colList.slice(top, top + 13).map((c, i) =>
+    `<div class="col${i + top === colIdx ? ' on' : ''}"><span>${esc(c.name)}</span><span>${c.games.length || ''}</span></div>`).join('');
+  const c = colList[colIdx];
+  $('colTitle').textContent = c.name;
+  $('colGrid').innerHTML = c.games.slice(0, 8).map((g) => `<div class="tile"><div class="art">${g.wheel ? `<img src="media://wheel/${encodeURIComponent(g.wheel)}" alt="">` : `<b>${esc(g.title)}</b>`}</div><div class="nm">${esc(g.title)}</div><div class="mt">${esc([g.maker, g.year].filter(Boolean).join(' · '))}</div></div>`).join('')
+    || '<div class="mt" style="grid-column:1/-1;color:var(--text3)">Nothing here yet.</div>';
+}
+
+/* ---------- screens ---------- */
+function show(name) {
+  for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === name);
+  S.screen = name;
+  if (name !== 'browser') { $('snap').pause(); }
+  else drawDetail();
+}
+
+/* ---------- attract mode ---------- */
+let idleT = null, attractSwap = null, attractStart = 0, attractFade = null, attractGame = null;
+function resetIdle() {
+  clearTimeout(idleT);
+  idleT = setTimeout(startAttract, (S.settings.attractAfterMinutes || 3) * 60000);
+}
+function startAttract() {
+  if (S.busy || S.screen !== 'browser' || $('admin').classList.contains('active')) return resetIdle();
+  const pool = S.all.filter((g) => g.snap);
+  if (!pool.length) return;
+  show('attract');
+  attractStart = Date.now();
+  nextAttract(pool);
+  attractSwap = setInterval(() => nextAttract(pool), (S.settings.attractSwapSeconds || 20) * 1000);
+  attractFade = setInterval(attractVolume, 250);
+}
+function nextAttract(pool) {
+  attractGame = pool[Math.floor(Math.random() * pool.length)];
+  const v = $('attractVideo');
+  v.src = 'media://snap/' + encodeURIComponent(attractGame.snap);
+  v.loop = true;
+  attractVolume();
+  v.play().catch(() => {});
+  $('atTitle').textContent = attractGame.title;
+  $('atMeta').textContent = [attractGame.maker, attractGame.year, attractGame.players > 1 ? `1–${attractGame.players} players` : '1 player'].filter(Boolean).join(' · ');
+}
+// Sound for the first N seconds of attract mode (fading over the last 3), then silence.
+function attractVolume() {
+  const v = $('attractVideo');
+  const left = (S.settings.attractSoundSeconds || 30) - (Date.now() - attractStart) / 1000;
+  const vol = Math.max(0, Math.min(1, left / 3)) * ((S.settings.snapVolume || 70) / 100);
+  v.muted = vol <= 0; v.volume = vol;
+  $('atSound').innerHTML = vol > 0
+    ? 'Sound goes off in ' + Math.ceil(left) + ' s'
+    : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m23 9-6 6M17 9l6 6"/></svg>Sound off · comes back when someone plays';
+}
+function stopAttract(silent) {
+  if (S.screen !== 'attract') return null;
+  clearInterval(attractSwap); clearInterval(attractFade);
+  const v = $('attractVideo'); v.pause(); v.removeAttribute('src'); v.load();
+  const g = attractGame;
+  if (!silent) { show('browser'); if (g) setCollection('all', g.id); }
+  return g;
+}
+
+/* ---------- control mapping wizard ---------- */
+let mapState = null;
+const LABEL = { up: 'Joystick up', down: 'Joystick down', left: 'Joystick left', right: 'Joystick right', b1: 'Button 1', b2: 'Button 2', b3: 'Button 3', b4: 'Button 4', start: 'Start', coin: 'Coin' };
+function drawPlayers() {
+  for (const el of document.querySelectorAll('.player')) {
+    const p = el.dataset.p;
+    el.innerHTML = `<div class="nm">PLAYER ${p[1]}</div><div class="cluster"><div class="stick">${['up', 'down', 'left', 'right'].map((c) => `<i data-k="${p}.${c}" data-c="${c}">${{ up: '▲', down: '▼', left: '◀', right: '▶' }[c]}</i>`).join('')}</div>
+      <div class="btns">${[1, 2, 3, 4].map((b) => `<div class="btn" data-k="${p}.b${b}">${b}</div>`).join('')}</div></div>
+      <div class="scs"><span class="sc" data-k="${p}.start">START</span><span class="sc" data-k="${p}.coin">COIN</span></div>`;
+  }
+}
+function openMapping() {
+  closeAdmin();
+  drawPlayers();
+  mapState = { step: 0, mapping: { p1: {}, p2: {} }, used: new Map(), downAt: 0, downCode: null };
+  show('mapping'); drawMapping();
+}
+function drawMapping() {
+  const steps = S.steps;
+  const [p, c] = steps[mapState.step];
+  $('mapPrompt').textContent = `Press Player ${p[1]} · ${LABEL[c]}`;
+  $('mapStep').textContent = `Step ${mapState.step + 1} of ${steps.length}`;
+  for (const el of document.querySelectorAll('[data-k]')) {
+    const [pp, cc] = el.dataset.k.split('.');
+    el.classList.toggle('now', pp === p && cc === c);
+    el.classList.toggle('done', !!mapState.mapping[pp][cc]);
+    el.classList.toggle('skipped', mapState.mapping[pp][cc] === null);
+  }
+}
+function mapKeyDown(e) {
+  if (e.repeat) return;
+  // A real keyboard's Esc backs out without saving (only once controls exist).
+  if (e.code === 'Escape' && S.controlsConfigured) { mapState = null; show('browser'); return; }
+  mapState.downAt = Date.now(); mapState.downCode = e.code;
+  clearTimeout(mapState.holdT);
+  mapState.holdT = setTimeout(() => { mapState.skipNext = true; $('mapMsg').textContent = 'Let go to skip this control'; }, 3000);
+}
+async function mapKeyUp(e) {
+  clearTimeout(mapState.holdT);
+  if (e.code !== mapState.downCode) return;
+  const [p, c] = S.steps[mapState.step];
+  if (mapState.skipNext) {
+    mapState.skipNext = false; mapState.mapping[p][c] = null; $('mapMsg').textContent = '';
+  } else {
+    const prev = mapState.used.get(e.code);
+    if (prev) { $('mapMsg').textContent = `That one is already ${prev}. Try another.`; return; }
+    mapState.mapping[p][c] = e.code;
+    mapState.used.set(e.code, `Player ${p[1]} ${LABEL[c]}`);
+    $('mapMsg').textContent = '';
+  }
+  mapState.step++;
+  if (mapState.step >= S.steps.length) return finishMapping();
+  drawMapping();
+}
+async function finishMapping() {
+  const m = { p1: {}, p2: {} };
+  for (const p of ['p1', 'p2']) for (const [k, v] of Object.entries(mapState.mapping[p])) if (v) m[p][k] = v;
+  S.mapping = await api.saveControls(m);
+  S.controlsConfigured = true;
+  mapState = null;
+  show('browser');
+  toast('Controls saved for the menus and for every game');
+}
+
+/* ---------- menu ---------- */
+let adminIdx = 0, adminItems = [], confirmAt = null;
+async function openAdmin() {
+  closeWheel();
+  const vol = await api.volume();
+  S.volume = vol == null ? 80 : vol;
+  adminItems = [
+    { id: 'volume', label: 'Volume', val: () => `${S.volume}%`, adjust: async (d) => { S.volume = await api.volume(S.volume + d * 5); } },
+    { id: 'snapVolume', label: 'Video snap volume', val: () => `${S.settings.snapVolume}%`, adjust: async (d) => { S.settings = await api.settings({ snapVolume: Math.max(0, Math.min(100, S.settings.snapVolume + d * 10)) }); } },
+    { id: 'attract', label: 'Attract mode after', val: () => `${S.settings.attractAfterMinutes} min`, adjust: async (d) => { S.settings = await api.settings({ attractAfterMinutes: Math.max(1, Math.min(30, S.settings.attractAfterMinutes + d)) }); } },
+    { id: 'controls', label: 'Set up controls', run: openMapping },
+    { id: 'sync', label: 'Copy new games from the NAS now', run: async () => { await api.action('sync'); toast('Sync started — new games appear when it finishes'); } },
+    { id: 'update', label: 'Check for updates now', run: async () => { await api.action('update'); toast('Checking for updates in the background'); } },
+    { id: 'rescan', label: 'Reload game list', run: async () => { await api.action('rescan'); await refreshGames(); toast(`${S.all.length} games`); } },
+    { id: 'reboot', label: 'Restart', confirm: true, run: () => api.action('reboot') },
+    { id: 'poweroff', label: 'Shut down', confirm: true, run: () => api.action('poweroff') },
+    { id: 'close', label: 'Close menu', run: closeAdmin },
+  ];
+  adminIdx = 0; confirmAt = null;
+  $('admin').classList.add('active');
+  drawAdmin();
+  const st = await api.status();
+  const ago = (iso) => { if (!iso) return 'never'; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+  $('adminStatus').innerHTML = [
+    `Version ${esc(st.version)} · ${st.games.total.toLocaleString()} games playable (of ${st.games.inDatabase.toLocaleString()} curated for MAME ${esc(st.games.mameVersion || '')})`,
+    `Network: ${esc(st.ips.join(', ') || 'not connected')}`,
+    `Last NAS sync: ${st.sync ? `${ago(st.sync.finished)} — ${esc(st.sync.message || '')}` : 'never'}`,
+    `Updates: ${st.update ? `${esc(st.update.message || '')} (${ago(st.update.checked)})` : 'not checked yet'}`,
+  ].join('<br>');
+}
+function drawAdmin() {
+  $('adminItems').innerHTML = adminItems.map((it, i) =>
+    `<div class="ai${i === adminIdx ? ' on' : ''}"><span>${esc(confirmAt === i ? `Press again to ${it.label.toLowerCase()}` : it.label)}</span><span class="val">${it.val ? esc(it.val()) : (it.adjust ? '' : '›')}</span></div>`).join('');
+}
+function closeAdmin() { $('admin').classList.remove('active'); confirmAt = null; }
+async function adminKey(a) {
+  const it = adminItems[adminIdx];
+  if (a === 'up' || a === 'down') { adminIdx = (adminIdx + (a === 'up' ? -1 : 1) + adminItems.length) % adminItems.length; confirmAt = null; }
+  else if ((a === 'left' || a === 'right') && it.adjust) await it.adjust(a === 'left' ? -1 : 1);
+  else if (a === 'b1' || a === 'start') {
+    if (it.confirm && confirmAt !== adminIdx) confirmAt = adminIdx;
+    else if (it.run) return it.run();
+  } else if (a === 'b3' || a === 'back') return closeAdmin();
+  drawAdmin();
+}
+
+/* ---------- input ---------- */
+// Which logical control a key is, for either player.
+function actionFor(code) {
+  const m = S.mapping;
+  for (const p of ['p1', 'p2']) for (const [k, v] of Object.entries(m[p])) if (v === code) return { p, a: k };
+  if (code === 'Escape' || code === 'Backspace') return { p: 'p1', a: 'back' };
+  if (code === 'Enter') return { p: 'p1', a: 'b1' };
+  return null;
+}
+
+const held = {};
+let startHoldT = null, lrHoldT = null, menuOpenedByHold = false;
+
+addEventListener('keydown', (e) => {
+  e.preventDefault();
+  resetIdle();
+  if (S.busy) return;
+  if (S.screen === 'mapping' && mapState) return mapKeyDown(e);
+  const act = actionFor(e.code);
+  const a = act && act.a;
+
+  if (S.screen === 'attract') {
+    if (e.repeat) return;
+    const g = stopAttract(a === 'start');
+    if (a === 'start' && g) { show('browser'); setCollection('all', g.id); play(g); }
+    return;
+  }
+  if (!act) return;
+  if ($('admin').classList.contains('active')) { if (!e.repeat || a === 'up' || a === 'down') adminKey(a); return; }
+
+  // Hold 1P Start for 2 s → menu (a quick tap still plays).
+  if (a === 'start' && act.p === 'p1') {
+    if (!e.repeat && !startHoldT) { menuOpenedByHold = false; startHoldT = setTimeout(() => { menuOpenedByHold = true; openAdmin(); }, 2000); }
+    return;
+  }
+
+  if (S.screen === 'collections') {
+    if (a === 'up' || a === 'down') { colIdx = (colIdx + (a === 'up' ? -1 : 1) + colList.length) % colList.length; drawCollections(); }
+    else if (!e.repeat && (a === 'b1' || a === 'start')) { show('browser'); setCollection(colList[colIdx].id); }
+    else if (!e.repeat && (a === 'b3' || a === 'back' || a === 'left')) show('browser');
+    return;
+  }
+
+  // Browser.
+  if (a === 'up' || a === 'down') {
+    held.ud = e.repeat ? (held.ud || 0) + 1 : 0;
+    const step = held.ud > 25 ? 4 : held.ud > 10 ? 2 : 1; // speeds up the longer it's held
+    move((a === 'up' ? -1 : 1) * step);
+  } else if (a === 'left' || a === 'right') {
+    if (e.repeat) return;
+    const dir = a === 'left' ? -1 : 1;
+    jumpLetter(dir);
+    if (!S.ordered) lrHoldT = setTimeout(() => openWheel(dir), 450);
+  } else if (e.repeat) {
+    return;
+  } else if (a === 'b1' || a === 'start') play(S.view[S.idx]);
+  else if (a === 'b2') toggleFav();
+  else if (a === 'b3') openCollections();
+  else if (a === 'b4') randomGame();
+});
+
+addEventListener('keyup', (e) => {
+  e.preventDefault();
+  if (S.screen === 'mapping' && mapState) return mapKeyUp(e);
+  const act = actionFor(e.code);
+  if (!act) return;
+  if (act.a === 'start' && act.p === 'p1' && startHoldT) {
+    clearTimeout(startHoldT); startHoldT = null;
+    if (menuOpenedByHold || S.busy || $('admin').classList.contains('active')) return;
+    if (S.screen === 'browser') play(S.view[S.idx]);
+    else if (S.screen === 'collections') { show('browser'); setCollection(colList[colIdx].id); }
+  }
+  if (act.a === 'left' || act.a === 'right') { clearTimeout(lrHoldT); closeWheel(); }
+  if (act.a === 'up' || act.a === 'down') held.ud = 0;
+});
+
+/* ---------- boot ---------- */
+(async function boot() {
+  fit();
+  buildList();
+  const init = await api.init();
+  S.mapping = init.controls.mapping;
+  S.controlsConfigured = init.controls.configured;
+  S.steps = init.steps;
+  S.settings = init.settings;
+  S.all = await api.games();
+  setCollection('all');
+  show('browser');
+  resetIdle();
+  api.ready();
+  // First boot: ask for the controls once. Until then the I-PAC's factory
+  // layout is assumed, so the cabinet is usable straight away.
+  if (!S.controlsConfigured && !init.dev) setTimeout(openMapping, 800);
+})();

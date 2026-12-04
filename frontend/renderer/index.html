@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' media: data:; media-src media:; style-src 'self' 'unsafe-inline'; font-src 'self'">
+<title>Arcade</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+
+  <!-- 1 · Game browser -->
+  <section id="browser" class="screen active">
+    <header class="topbar">
+      <div class="logo">ARCADE</div>
+      <div id="chips" class="chips"></div>
+    </header>
+    <div class="body">
+      <div id="rail" class="rail"></div>
+      <div id="list" class="list"></div>
+      <div class="detail">
+        <div id="marquee" class="marquee"><img alt=""><span class="ph"></span></div>
+        <div class="detail-row">
+          <div id="snapbox" class="snapbox"><video id="snap" muted playsinline loop></video><div class="ph">No video for this game</div></div>
+          <div class="info">
+            <h1 id="title"></h1>
+            <div id="maker" class="maker"></div>
+            <div class="facts">
+              <div><div class="k">GENRE</div><div id="genre" class="v"></div></div>
+              <div><div class="k">PLAYERS</div><div id="players" class="v"></div></div>
+              <div><div class="k">CONTROLS</div><div id="ctrl" class="v"></div></div>
+              <div><div class="k">PLAYED</div><div id="played" class="v"></div></div>
+            </div>
+            <div id="favline" class="favline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3 1.7-1.8 3.1-3 5.3-3 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>In your favourites</div>
+            <div id="variants" class="variants"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <footer class="hints">
+      <div><span class="key">▲▼</span>Browse</div>
+      <div><span class="key">◀▶</span>Letter</div>
+      <div><span class="dot b1"></span>Play</div>
+      <div><span class="dot b2"></span>Favourite</div>
+      <div><span class="dot b3"></span>Collections</div>
+      <div><span class="dot b4"></span>Random</div>
+      <div class="push"><span class="key">HOLD 1P START</span>Menu</div>
+    </footer>
+    <div id="empty" class="empty hidden"></div>
+  </section>
+
+  <!-- 2 · Letter jump -->
+  <section id="letters" class="overlay">
+    <div class="lj-label">JUMP TO LETTER</div>
+    <div id="wheel" class="wheel"></div>
+    <div id="lj-count" class="lj-count"></div>
+    <div id="lj-peek" class="lj-peek"></div>
+  </section>
+
+  <!-- 3 · Collections -->
+  <section id="collections" class="screen">
+    <aside class="side">
+      <div class="logo">ARCADE</div>
+      <div id="colList"></div>
+    </aside>
+    <div class="col-main">
+      <div class="col-head"><h1 id="colTitle"></h1><div class="sub">Play to open this collection · <span class="dot b3 sm"></span> back</div></div>
+      <div id="colGrid" class="grid"></div>
+    </div>
+  </section>
+
+  <!-- 4 · Control mapping -->
+  <section id="mapping" class="screen">
+    <div class="map-head">
+      <div><div class="eyebrow">SETUP · CONTROLS</div><h1 id="mapPrompt"></h1></div>
+      <div id="mapStep" class="map-step"></div>
+    </div>
+    <div class="panel">
+      <div class="player" data-p="p1"></div>
+      <div class="player" data-p="p2"></div>
+    </div>
+    <div class="cards">
+      <div><b>One mapping, both places</b>Saved once, written to the front end and to MAME's controls together.</div>
+      <div><b>Missing a control?</b>Hold any button for 3 seconds to skip this one.</div>
+      <div><b>Open this again</b>Menu (hold 1P Start) › Set up controls.</div>
+    </div>
+    <div id="mapMsg" class="map-msg"></div>
+  </section>
+
+  <!-- 5 · Attract mode -->
+  <section id="attract" class="screen">
+    <video id="attractVideo" playsinline></video>
+    <div class="at-top">
+      <div class="logo">ARCADE</div>
+      <div id="atSound" class="pill"></div>
+    </div>
+    <div class="at-bottom">
+      <div><h1 id="atTitle"></h1><div id="atMeta"></div></div>
+      <div class="at-cta"><div class="press">PRESS START</div><div>Start plays this game · any other control goes back to the list</div></div>
+    </div>
+  </section>
+
+  <!-- Menu -->
+  <section id="admin" class="overlay">
+    <div class="admin-card">
+      <div class="eyebrow">MENU</div>
+      <div id="adminItems" class="admin-items"></div>
+      <div id="adminStatus" class="admin-status"></div>
+    </div>
+  </section>
+
+  <!-- Launching -->
+  <section id="launching" class="overlay">
+    <div class="launch-title" id="launchTitle"></div>
+    <div class="launch-sub">Starting… hold both Start buttons for 2 seconds to come back</div>
+  </section>
+
+  <div id="toast" class="toast"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
