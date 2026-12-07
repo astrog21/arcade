@@ -109,6 +109,46 @@
     </div>
   </section>
 
+  <!-- Network & NAS settings (type with the cabinet's USB keyboard; mouse works too) -->
+  <section id="settings" class="screen">
+    <div class="set-head">
+      <div><div class="eyebrow">SETTINGS</div><h1>Network &amp; NAS</h1></div>
+      <div class="set-help">Tab / mouse to move · Enter to save · Esc to go back</div>
+    </div>
+    <form id="setForm" class="set-form" autocomplete="off">
+      <div class="set-col">
+        <div class="set-group">Wi-Fi <span id="wifiNow" class="set-now"></span></div>
+        <label for="f_WIFI_SSID">Network name</label>
+        <div class="inrow"><input id="f_WIFI_SSID" spellcheck="false"><button type="button" id="scanBtn">Find networks</button></div>
+        <div id="wifiNets" class="nets"></div>
+        <label>Password<input id="f_WIFI_PASSWORD" type="password" spellcheck="false"></label>
+        <div class="set-note">Leave Wi-Fi blank if the cabinet is on a network cable.</div>
+        <div class="set-group">Storage</div>
+        <label>Games<select id="f_STORAGE"><option value="sync">Copy onto the cabinet (sync)</option><option value="stream">Play straight from the NAS (stream)</option></select></label>
+      </div>
+      <div class="set-col">
+        <div class="set-group">Synology NAS</div>
+        <label>NAS IP address<input id="f_NAS_HOST" spellcheck="false" placeholder="e.g. 192.168.1.20"></label>
+        <label>Shared folder<input id="f_NAS_SHARE" spellcheck="false" placeholder="e.g. arcade"></label>
+        <label>User name<input id="f_NAS_USER" spellcheck="false"></label>
+        <label>Password<input id="f_NAS_PASSWORD" type="password" spellcheck="false"></label>
+        <details><summary>Folders inside the shared folder</summary>
+          <label>ROMs<input id="f_NAS_ROMS" spellcheck="false"></label>
+          <label>BIOS / devices<input id="f_NAS_BIOS" spellcheck="false"></label>
+          <label>Video snaps<input id="f_NAS_SNAPS" spellcheck="false"></label>
+          <label>Marquees<input id="f_NAS_MARQUEES" spellcheck="false"></label>
+          <label>Wheel logos<input id="f_NAS_WHEELS" spellcheck="false"></label>
+        </details>
+      </div>
+    </form>
+    <div class="set-actions">
+      <button type="button" id="saveBtn" class="primary">Save and connect</button>
+      <button type="button" id="checkBtn">Network check</button>
+      <button type="button" id="backBtn">Back</button>
+      <div id="setMsg" class="set-msg"></div>
+    </div>
+  </section>
+
   <!-- Network check report -->
   <section id="report" class="overlay">
     <div class="report-card">

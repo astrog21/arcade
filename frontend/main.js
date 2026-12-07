@@ -119,6 +119,7 @@ ipcMain.handle('controls:save', (_e, mapping) => controls.save(mapping));
 ipcMain.handle('settings', (_e, patch) => (patch ? system.saveSettings(patch) : system.settings()));
 ipcMain.handle('volume', (_e, pct) => (pct == null ? system.getVolume() : system.setVolume(pct)));
 ipcMain.handle('status', () => system.status(library));
+ipcMain.handle('settings:set', (_e, values) => system.settingsHelper('set', values));
 // What the marquee screen(s) should show: the selected game's marquee art.
 ipcMain.on('marquee', (_e, m) => { for (const w of marqueeWins) if (!w.isDestroyed()) w.webContents.send('marquee', m); });
 ipcMain.handle('action', async (_e, name) => {
@@ -129,6 +130,8 @@ ipcMain.handle('action', async (_e, name) => {
   if (name === 'rescan') return library.load();
   if (name === 'sinks') return system.sinks();
   if (name === 'netcheck') return system.netcheck();
+  if (name === 'settings:get') return system.settingsHelper('get');
+  if (name === 'settings:wifi') return system.settingsHelper('wifi-scan');
   if (name.startsWith('sink:')) return system.setSink(Number(name.slice(5)));
   if (name === 'install-targets') return system.installTargets();
   if (name.startsWith('install:')) {

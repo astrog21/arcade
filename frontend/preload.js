@@ -14,5 +14,6 @@ contextBridge.exposeInMainWorld('arcade', {
   ready: () => ipcRenderer.send('ready'),
   activity: (screen) => ipcRenderer.send('activity', screen),
   marquee: (m) => ipcRenderer.send('marquee', m),
+  saveSettings: (values) => ipcRenderer.invoke('settings:set', values),
   on: (event, fn) => ipcRenderer.on(event, (_e, data) => fn(data)),
 });

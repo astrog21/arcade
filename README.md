@@ -29,6 +29,14 @@ in step with the Synology NAS, and updates itself overnight.
 After a few idle minutes it runs attract mode (random video snaps). Sound
 plays for the first 30 seconds, then goes quiet until someone plays.
 
+## Changing Wi-Fi or NAS settings
+
+On the cabinet, open the Menu (1P + 2P Start, or Esc on the keyboard) and choose
+**Network & NAS settings**. Type with the cabinet's USB keyboard (the mouse works
+too), then **Save and connect**: it reconnects, retries the NAS and shows a
+network check. Passwords are kept on the cabinet, not on the USB stick's
+settings drive. You can still edit `arcade.conf` on the ARCADE-CFG drive from a PC.
+
 ## Getting it onto the cabinet
 
 See **[docs/INSTALL.md](docs/INSTALL.md)**: write the USB image, fill in

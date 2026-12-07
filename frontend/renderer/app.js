@@ -413,6 +413,7 @@ async function openAdmin() {
     { id: 'snapVolume', label: 'Video snap volume', val: () => `${S.settings.snapVolume}%`, adjust: async (d) => { S.settings = await api.settings({ snapVolume: Math.max(0, Math.min(100, S.settings.snapVolume + d * 10)) }); } },
     { id: 'attract', label: 'Attract mode after', val: () => `${S.settings.attractAfterMinutes} min`, adjust: async (d) => { S.settings = await api.settings({ attractAfterMinutes: Math.max(1, Math.min(30, S.settings.attractAfterMinutes + d)) }); } },
     { id: 'controls', label: 'Set up controls', run: openMapping },
+    { id: 'settings', label: 'Network & NAS settings', run: openSettings },
     { id: 'netcheck', label: 'Network check', run: openReport },
     { id: 'sync', label: 'Copy new games from the NAS now', run: async () => { await api.action('sync'); toast('Sync started — new games appear when it finishes'); } },
     { id: 'update', label: 'Check for updates now', run: async () => { await api.action('update'); toast('Checking for updates in the background'); } },
@@ -453,6 +454,57 @@ async function openAdmin() {
     `Updates: ${st.update ? `${esc(st.update.message || '')} (${ago(st.update.checked)})` : 'not checked yet'}`,
   ].join('<br>');
 }
+/* ---------- settings (USB keyboard + mouse on the cabinet) ---------- */
+const PLAIN = ['WIFI_SSID', 'NAS_HOST', 'NAS_SHARE', 'NAS_USER', 'NAS_ROMS', 'NAS_BIOS', 'NAS_SNAPS', 'NAS_MARQUEES', 'NAS_WHEELS', 'STORAGE'];
+const SECRET = ['WIFI_PASSWORD', 'NAS_PASSWORD'];
+let setOrig = {};
+async function openSettings() {
+  closeAdmin();
+  show('settings');
+  $('f_NAS_HOST').focus();
+  $('setMsg').textContent = 'Loading…';
+  const cur = await api.action('settings:get');
+  if (!cur || cur.error) { $('setMsg').textContent = 'Could not read the settings: ' + ((cur && cur.error) || ''); return; }
+  setOrig = cur;
+  for (const k of PLAIN) $('f_' + k).value = cur[k] || (k === 'STORAGE' ? 'sync' : '');
+  for (const k of SECRET) {
+    $('f_' + k).value = '';
+    $('f_' + k).placeholder = cur[k] && cur[k].set ? 'Saved — leave blank to keep it' : 'Not set';
+  }
+  const w = cur._wifi || {};
+  $('wifiNow').textContent = w.connected ? `connected to ${w.connected} (signal ${w.signal}%)` : 'not connected';
+  $('wifiNets').innerHTML = '';
+  $('setMsg').textContent = '';
+  $('f_NAS_HOST').focus();
+}
+async function scanWifi() {
+  $('wifiNets').innerHTML = '<span class="set-note">Looking for networks…</span>';
+  const nets = await api.action('settings:wifi');
+  if (!Array.isArray(nets)) { $('wifiNets').innerHTML = '<span class="set-note">Could not scan for Wi-Fi.</span>'; return; }
+  $('wifiNets').innerHTML = nets.slice(0, 12).map((n, i) => `<span class="net" data-i="${i}">${esc(n.ssid)} · ${n.signal}%${n.secure ? ' 🔒' : ''}</span>`).join('') || '<span class="set-note">No networks found.</span>';
+  for (const el of $('wifiNets').querySelectorAll('.net')) {
+    el.addEventListener('click', () => { $('f_WIFI_SSID').value = nets[el.dataset.i].ssid; $('f_WIFI_PASSWORD').focus(); });
+  }
+}
+async function saveSettings() {
+  const changes = {};
+  for (const k of PLAIN) { const v = $('f_' + k).value.trim(); if (v !== (setOrig[k] || (k === 'STORAGE' ? 'sync' : ''))) changes[k] = v; }
+  for (const k of SECRET) { const v = $('f_' + k).value; if (v) changes[k] = v; }
+  if (!Object.keys(changes).length) { $('setMsg').textContent = 'Nothing changed.'; return; }
+  $('setMsg').textContent = 'Saving…';
+  const r = await api.saveSettings(changes);
+  if (!r || r.error) { $('setMsg').textContent = 'Could not save: ' + ((r && r.error) || 'unknown error'); return; }
+  $('setMsg').textContent = 'Saved. Connecting… the network check opens in 20 seconds.';
+  setTimeout(() => { if (S.screen === 'settings') openReport(); }, 20000);
+}
+function leaveSettings() { document.activeElement && document.activeElement.blur(); show('browser'); }
+$('scanBtn').addEventListener('click', scanWifi);
+$('saveBtn').addEventListener('click', saveSettings);
+$('checkBtn').addEventListener('click', () => openReport());
+$('backBtn').addEventListener('click', leaveSettings);
+$('setForm').addEventListener('submit', (e) => { e.preventDefault(); saveSettings(); });
+addEventListener('mousemove', () => { if (S.screen === 'settings') resetIdle(); });
+
 async function openReport() {
   closeAdmin();
   $('reportText').textContent = 'Checking the network, NAS and GitHub… (up to a minute)';
@@ -493,6 +545,13 @@ let startHoldT = null, lrHoldT = null, menuOpenedByHold = false;
 
 const down = new Set();
 addEventListener('keydown', (e) => {
+  // Settings: a real keyboard types into the boxes; only Esc and Enter are ours.
+  if (S.screen === 'settings' && !$('report').classList.contains('active')) {
+    resetIdle();
+    if (e.key === 'Escape') { e.preventDefault(); leaveSettings(); }
+    else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); saveSettings(); }
+    return;
+  }
   e.preventDefault();
   down.add(e.code);
   resetIdle();
@@ -563,6 +622,7 @@ addEventListener('keydown', (e) => {
 });
 
 addEventListener('keyup', (e) => {
+  if (S.screen === 'settings') return;
   e.preventDefault();
   down.delete(e.code);
   if (S.screen === 'mapping' && mapState) return mapKeyUp(e);

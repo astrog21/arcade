@@ -1,0 +1,130 @@
+#!/usr/bin/python3
+"""Read and change the cabinet's settings from the front end (on the cabinet
+itself, with the joystick and an on-screen keyboard).
+
+    arcade-settings get          current settings as JSON (passwords: set or not)
+    arcade-settings wifi-scan    Wi-Fi networks in range, as JSON
+    arcade-settings set < JSON   {"KEY": "value", ...}; then reconnects Wi-Fi
+                                 and retries the NAS
+
+Only the keys in EDITABLE can be changed. Passwords go to the cabinet's own
+storage (/data/state/secrets.conf), never onto the ARCADE-CFG drive.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, '/usr/local/lib/arcade')
+from arcadelib import *  # noqa
+
+EDITABLE = ['WIFI_SSID', 'WIFI_PASSWORD', 'NAS_HOST', 'NAS_SHARE', 'NAS_USER', 'NAS_PASSWORD',
+            'NAS_ROMS', 'NAS_BIOS', 'NAS_SNAPS', 'NAS_MARQUEES', 'NAS_WHEELS', 'STORAGE']
+
+
+def conf_path():
+    return CONF if os.path.exists(CONF) else '/config/arcade.conf'
+
+
+def get():
+    c = config()
+    out = {}
+    for k in EDITABLE:
+        if k in SECRET_KEYS:
+            out[k] = {'set': bool(c.get(k))}
+        else:
+            out[k] = c.get(k, '')
+    r = run(['nmcli', '-t', '-f', 'ACTIVE,SSID,SIGNAL', 'dev', 'wifi'])
+    active = next((l.split(':') for l in r.stdout.splitlines() if l.startswith('yes:')), None)
+    out['_wifi'] = {'connected': active[1] if active else '', 'signal': active[2] if active else ''}
+    print(json.dumps(out))
+
+
+def wifi_scan():
+    r = run(['nmcli', '-t', '-f', 'SSID,SIGNAL,SECURITY', 'dev', 'wifi', 'list', '--rescan', 'yes'], timeout=30)
+    nets = {}
+    for line in r.stdout.splitlines():
+        parts = re.split(r'(?<!\\):', line)
+        if len(parts) < 3 or not parts[0]:
+            continue
+        ssid = parts[0].replace('\\:', ':')
+        sig = int(parts[1] or 0)
+        if ssid not in nets or nets[ssid]['signal'] < sig:
+            nets[ssid] = {'ssid': ssid, 'signal': sig, 'secure': parts[2] not in ('', '--')}
+    print(json.dumps(sorted(nets.values(), key=lambda n: -n['signal'])))
+
+
+def write_conf(changes):
+    path = conf_path()
+    try:
+        text = open(path, encoding='utf-8-sig', errors='replace').read().replace('\r', '')
+    except FileNotFoundError:
+        text = ''
+    lines = text.split('\n') if text else []
+    seen = set()
+    for i, line in enumerate(lines):
+        m = KEY_RE.match(line.strip())
+        if m and m.group(1) in changes:
+            lines[i] = f'{m.group(1)}={changes[m.group(1)]}'
+            seen.add(m.group(1))
+    for k, v in changes.items():
+        if k not in seen:
+            lines.append(f'{k}={v}')
+    with open(path, 'w', newline='\r\n') as f:
+        f.write('\n'.join(lines).rstrip('\n') + '\n')
+    os.sync()
+
+
+def write_secrets(changes):
+    secrets = {}
+    try:
+        for line in open(SECRETS):
+            if '=' in line:
+                k, v = line.rstrip('\n').split('=', 1)
+                secrets[k] = v
+    except FileNotFoundError:
+        pass
+    secrets.update(changes)
+    os.makedirs(STATE, exist_ok=True)
+    fd = os.open(SECRETS, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        f.writelines(f'{k}={v}\n' for k, v in secrets.items())
+
+
+def set_():
+    changes = json.load(sys.stdin)
+    clean = {}
+    for k, v in changes.items():
+        if k not in EDITABLE or not isinstance(v, str):
+            continue
+        v = v.replace('\r', '').replace('\n', '').strip() if k not in SECRET_KEYS else v.replace('\n', '')
+        if k == 'NAS_HOST':
+            v = v.strip('\\/ ')
+        if k == 'NAS_SHARE':
+            v = v.strip('\\/ ')
+        if k == 'STORAGE' and v not in ('sync', 'stream'):
+            continue
+        clean[k] = v
+    secrets = {k: v for k, v in clean.items() if k in SECRET_KEYS}
+    plain = {k: v for k, v in clean.items() if k not in SECRET_KEYS}
+    if secrets:
+        write_secrets(secrets)
+        plain.update({k: '(saved)' for k in secrets})
+    if plain:
+        write_conf(plain)
+    # Apply: Wi-Fi profile, fresh NAS login, then a sync.
+    run(['/usr/local/sbin/arcade-config'])
+    if any(k.startswith('WIFI') for k in clean):
+        run(['nmcli', 'connection', 'reload'])
+        subprocess.Popen(['nmcli', 'connection', 'up', 'arcade-wifi'],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if any(k.startswith('NAS') or k == 'STORAGE' for k in clean):
+        run(['umount', '-l', NAS_MOUNT])
+    subprocess.Popen(['/usr/bin/systemctl', 'start', '--no-block', 'arcade-sync.service'])
+    print(json.dumps({'saved': sorted(clean)}))
+
+
+if __name__ == '__main__':
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ''
+    {'get': get, 'wifi-scan': wifi_scan, 'set': set_}.get(cmd, lambda: sys.exit(2))()

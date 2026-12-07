@@ -71,7 +71,10 @@ def read_json(path, default=None):
 
 
 def run(cmd, check=False, **kw):
-    return subprocess.run(cmd, check=check, text=True, capture_output=True, **kw)
+    try:
+        return subprocess.run(cmd, check=check, text=True, capture_output=True, **kw)
+    except subprocess.TimeoutExpired as e:
+        return subprocess.CompletedProcess(cmd, 124, e.stdout or '', e.stderr or 'timed out')
 
 
 def log(*a):

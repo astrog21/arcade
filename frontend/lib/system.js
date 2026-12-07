@@ -59,6 +59,21 @@ const netcheck = () => new Promise((resolve) => {
   execFile('sudo', ['-n', '/usr/local/sbin/arcade-netcheck'], { timeout: 90000 }, (err, stdout, stderr) =>
     resolve(String(stdout || '').trim() || String(stderr || err || 'Network check failed to run').trim()));
 });
+// Settings edited on the cabinet (Wi-Fi, NAS). Values go to the root helper
+// on stdin, never on a command line.
+function settingsHelper(cmd, input) {
+  return new Promise((resolve) => {
+    const { spawn } = require('child_process');
+    const p = spawn('sudo', ['-n', '/usr/local/sbin/arcade-settings', cmd]);
+    let out = '', err = '';
+    const t = setTimeout(() => p.kill(), 45000);
+    p.stdout.on('data', (b) => { out += b; });
+    p.stderr.on('data', (b) => { err += b; });
+    p.on('error', (e) => { err += String(e); });
+    p.on('close', () => { clearTimeout(t); try { resolve(JSON.parse(out)); } catch { resolve({ error: (err || out || 'failed').trim() }); } });
+    if (input) p.stdin.end(JSON.stringify(input)); else p.stdin.end();
+  });
+}
 const syncNow = () => run('sudo', ['-n', '/usr/bin/systemctl', 'start', '--no-block', 'arcade-sync.service']);
 const updateNow = () => run('sudo', ['-n', '/usr/bin/systemctl', 'start', '--no-block', 'arcade-update.service']);
 
@@ -100,4 +115,4 @@ function status(library) {
   };
 }
 
-module.exports = { netcheck, sinks, setSink, installTargets, installTo, settings, saveSettings, getVolume, setVolume, power, syncNow, updateNow, status };
+module.exports = { settingsHelper, netcheck, sinks, setSink, installTargets, installTo, settings, saveSettings, getVolume, setVolume, power, syncNow, updateNow, status };

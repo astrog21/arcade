@@ -165,6 +165,37 @@ h1 { margin: 0; font-family: var(--display); font-weight: 700; }
 .report-card { width: 1180px; height: 640px; padding: 24px 28px; border-radius: 18px; background: var(--bg2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
 #reportText { flex: 1; margin: 0; overflow: hidden; font-family: 'DejaVu Sans Mono', monospace; font-size: 15px; line-height: 1.55; color: var(--text); white-space: pre-wrap; }
 
+/* ---------- Settings (keyboard + mouse) ---------- */
+#settings { flex-direction: column; padding: 28px 48px; gap: 16px; cursor: default; }
+#settings * { cursor: default; }
+#settings input, #settings select { cursor: text; }
+#settings button, #settings summary, #settings .net { cursor: pointer; }
+.set-head { display: flex; justify-content: space-between; align-items: flex-end; }
+.set-head h1 { font-size: 34px; margin-top: 6px; }
+.set-help { font-size: 13px; color: var(--text3); }
+.set-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; flex: 1; min-height: 0; }
+.set-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.set-group { font-family: var(--display); font-size: 16px; letter-spacing: 2px; color: var(--amber); margin-top: 6px; text-transform: uppercase; }
+.set-now { font-family: Inter, sans-serif; font-size: 12px; letter-spacing: 0; color: var(--text3); text-transform: none; margin-left: 8px; }
+.set-col label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--text2); }
+.set-col > label[for] { font-size: 13px; color: var(--text2); margin-bottom: -5px; }
+.set-col .inrow { display: flex; gap: 8px; width: 100%; }
+.set-col .inrow input { flex: 1; }
+#settings input, #settings select { font: 16px Inter, sans-serif; color: var(--text); background: #05060A; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; outline: none; min-width: 0; }
+#settings input:focus, #settings select:focus { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(255,181,71,.25); }
+#settings button { font: 600 14px Inter, sans-serif; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 16px; }
+#settings button:focus, #settings button:hover { border-color: var(--amber); outline: none; }
+#settings button.primary { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
+.set-note { font-size: 12px; color: var(--text3); }
+.nets { display: flex; flex-wrap: wrap; gap: 6px; max-height: 96px; overflow: hidden; }
+.net { font-size: 13px; padding: 6px 10px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line); color: var(--text2); }
+.net:hover { border-color: var(--amber); color: var(--text); }
+details { font-size: 13px; color: var(--text2); }
+details summary { margin: 4px 0 8px; }
+details label { margin-bottom: 8px; }
+.set-actions { display: flex; align-items: center; gap: 12px; }
+.set-msg { font-size: 14px; color: var(--amber); margin-left: 8px; }
+
 /* ---------- Launching / toast ---------- */
 #launching { background: #000; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
 .launch-title { font-family: var(--display); font-weight: 700; font-size: 44px; }
