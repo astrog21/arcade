@@ -1,0 +1,77 @@
+#!/usr/bin/python3
+"""Lay out the screens before the front end starts.
+
+Without this, every connected output (a marquee screen, a second cable, a TV)
+becomes part of one big desktop and a full-screen window spreads across all
+of them. Here the cabinet's main screen becomes the "primary" output at the
+top-left; anything else is placed to its right and used for marquee art.
+
+Main screen: DISPLAY_OUTPUT from arcade.conf if set, otherwise the connected
+output with the largest preferred resolution.
+Writes /run/arcade/displays.json for the front end.
+"""
+import json
+import os
+import re
+import subprocess
+
+def xr(*args):
+    return subprocess.run(['xrandr', *args], text=True, capture_output=True).stdout
+
+env = {}
+try:
+    for line in open('/run/arcade/display.env'):
+        if '=' in line:
+            k, v = line.strip().split('=', 1)
+            env[k] = v
+except OSError:
+    pass
+
+outputs = []          # [{name, w, h}]
+cur = None
+for line in xr('--query').splitlines():
+    m = re.match(r'^(\S+) (connected|disconnected)', line)
+    if m:
+        cur = {'name': m.group(1), 'connected': m.group(2) == 'connected', 'w': 0, 'h': 0}
+        outputs.append(cur)
+        continue
+    m = re.match(r'^\s+(\d+)x(\d+)\S*\s+(.*)$', line)
+    if m and cur and cur['connected'] and '+' in m.group(3) and not cur['w']:
+        cur['w'], cur['h'] = int(m.group(1)), int(m.group(2))
+# Outputs with no preferred mode: take their first listed mode.
+for line_o in outputs:
+    if line_o['connected'] and not line_o['w']:
+        block = xr('--query').split(line_o['name'] + ' connected', 1)[-1]
+        m = re.search(r'\n\s+(\d+)x(\d+)', block)
+        if m:
+            line_o['w'], line_o['h'] = int(m.group(1)), int(m.group(2))
+
+connected = [o for o in outputs if o['connected']]
+if connected:
+    want = env.get('DISPLAY_OUTPUT', '').strip()
+    main = next((o for o in connected if o['name'] == want), None) or \
+        max(connected, key=lambda o: o['w'] * o['h'])
+    others = [o for o in connected if o is not main]
+    marquee_want = env.get('MARQUEE_OUTPUT', '').strip()
+    if marquee_want.lower() == 'off':
+        disabled, others = others, []
+    else:
+        disabled = []
+    args = ['--output', main['name'], '--auto', '--primary', '--pos', '0x0', '--rotate', 'normal']
+    prev = main['name']
+    for o in others:
+        args += ['--output', o['name'], '--auto', '--right-of', prev]
+        prev = o['name']
+    for o in disabled + [o for o in outputs if not o['connected']]:
+        args += ['--output', o['name'], '--off']
+    subprocess.run(['xrandr', *args])
+    info = {'main': main, 'others': others}
+else:
+    info = {'main': None, 'others': []}
+
+try:
+    with open('/run/arcade/displays.json', 'w') as f:
+        json.dump(info, f, indent=2)
+except OSError:
+    pass
+print(json.dumps(info))

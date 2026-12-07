@@ -106,6 +106,14 @@ def timezone_(c):
         open('/etc/timezone', 'w').write(tz + '\n')
 
 
+def display(c):
+    """Screen choices for arcade-displays (runs as the arcade user, which can't
+    read arcade.conf itself because it also holds passwords)."""
+    with open(os.path.join(RUN, 'display.env'), 'w') as f:
+        for k in ('DISPLAY_OUTPUT', 'MARQUEE_OUTPUT'):
+            f.write(f"{k}={c.get(k, '')}\n")
+
+
 def ssh(c):
     key = c.get('SSH_KEY', '').strip()
     home = ARCADE.pw_dir
@@ -135,6 +143,7 @@ def main():
     c = config()
     wifi(c)
     timezone_(c)
+    display(c)
     ssh(c)
 
 

@@ -87,6 +87,7 @@ function drawList() {
   const g = S.view[S.idx];
   if (g && !S.ordered) highlightRail(letterOf(g));
   $('empty').classList.toggle('hidden', S.view.length > 0);
+  $('browser').classList.toggle('is-empty', !S.view.length);
   if (!S.view.length) {
     $('empty').innerHTML = S.coll === 'fav'
       ? 'No favourites yet.<br>Press the <span class="dot b2 sm"></span> blue button on any game to add it.'
@@ -115,13 +116,15 @@ function highlightRail(l) {
   railOn = l;
 }
 
-let snapTimer = null;
+let snapTimer = null, marqueeT = null;
 function drawDetail() {
   const g = S.view[S.idx];
   const video = $('snap'), box = $('snapbox');
   clearTimeout(snapTimer);
   video.pause(); box.classList.remove('playing', 'waiting');
   if (!g) { $('title').textContent = ''; return; }
+  clearTimeout(marqueeT);
+  marqueeT = setTimeout(() => api.marquee({ file: g.marquee, title: g.title }), 150);
   $('title').textContent = g.title;
   $('title').classList.toggle('long', g.title.length > 22);
   $('maker').textContent = [g.maker, g.year].filter(Boolean).join(' · ');
@@ -303,6 +306,7 @@ function nextAttract(pool) {
   attractVolume();
   v.play().catch(() => {});
   $('atTitle').textContent = attractGame.title;
+  api.marquee({ file: attractGame.marquee, title: attractGame.title });
   $('atMeta').textContent = [attractGame.maker, attractGame.year, attractGame.players > 1 ? `1–${attractGame.players} players` : '1 player'].filter(Boolean).join(' · ');
 }
 // Sound for the first N seconds of attract mode (fading over the last 3), then silence.

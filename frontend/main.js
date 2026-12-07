@@ -1,7 +1,7 @@
 'use strict';
 // Electron main process: one full-screen window, plus the pieces that need the
 // operating system (MAME, files, volume, power).
-const { app, BrowserWindow, ipcMain, protocol, net, session } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, session, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const url = require('url');
@@ -41,15 +41,40 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
 ]);
 
+// The game list covers exactly the primary screen (arcade-displays makes the
+// cabinet monitor primary). Not "fullscreen": with no window manager that
+// would stretch across every connected output.
+function mainBounds() {
+  return screen.getPrimaryDisplay().bounds;
+}
+
+let marqueeWins = [];
+function createMarqueeWindows() {
+  const primary = screen.getPrimaryDisplay();
+  for (const d of screen.getAllDisplays()) {
+    if (d.id === primary.id) continue;
+    const m = new BrowserWindow({
+      ...d.bounds, frame: false, resizable: false, focusable: false, skipTaskbar: true,
+      backgroundColor: '#000000', show: false,
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
+    });
+    m.loadFile(path.join(__dirname, 'renderer', 'marquee.html'));
+    m.once('ready-to-show', () => { m.setBounds(d.bounds); m.showInactive(); });
+    marqueeWins.push(m);
+  }
+}
+
 function createWindow() {
+  const b = DEV ? { width: 1280, height: 720 } : mainBounds();
   win = new BrowserWindow({
-    width: 1280, height: 720,
-    fullscreen: !DEV, kiosk: !DEV, frame: DEV, autoHideMenuBar: true,
+    ...b,
+    fullscreen: false, kiosk: false, frame: DEV, resizable: DEV, autoHideMenuBar: true,
     backgroundColor: '#0A0C12', show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { if (!DEV) win.setBounds(mainBounds()); win.show(); win.focus(); });
+  screen.on('display-metrics-changed', () => { if (!DEV) win.setBounds(mainBounds()); });
   win.webContents.on('render-process-gone', () => setTimeout(() => win.reload(), 1000));
 }
 
@@ -91,6 +116,8 @@ ipcMain.handle('controls:save', (_e, mapping) => controls.save(mapping));
 ipcMain.handle('settings', (_e, patch) => (patch ? system.saveSettings(patch) : system.settings()));
 ipcMain.handle('volume', (_e, pct) => (pct == null ? system.getVolume() : system.setVolume(pct)));
 ipcMain.handle('status', () => system.status(library));
+// What the marquee screen(s) should show: the selected game's marquee art.
+ipcMain.on('marquee', (_e, m) => { for (const w of marqueeWins) if (!w.isDestroyed()) w.webContents.send('marquee', m); });
 ipcMain.handle('action', async (_e, name) => {
   if (name === 'reboot') return system.power('reboot');
   if (name === 'poweroff') return system.power('off');
@@ -108,8 +135,8 @@ ipcMain.handle('action', async (_e, name) => {
 ipcMain.handle('play', (_e, id) => {
   const ok = mame.launch(id, (res) => {
     if (res.seconds > 20) library.recordPlay(id, res.seconds);
+    if (!DEV) win.setBounds(mainBounds());
     win.show(); win.focus();
-    if (!DEV) win.setKiosk(true);
     win.webContents.send('game-ended', { id, ok: !res.code || res.seconds > 20, error: res.error });
   });
   if (ok) { activity('playing'); setTimeout(() => { if (mame.running()) win.hide(); }, 600); }
@@ -150,6 +177,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   registerMedia();
   createWindow();
+  if (!DEV) createMarqueeWindows();
   watchExitHold();
   watchLibrary();
   // Make sure MAME's controls match the panel even before anyone runs the wizard.

@@ -83,6 +83,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 700; }
 .dot { width: 22px; height: 22px; border-radius: 50%; display: inline-block; }
 .dot.sm { width: 12px; height: 12px; vertical-align: -1px; }
 .dot.b1 { background: var(--amber); } .dot.b2 { background: var(--blue); } .dot.b3 { background: var(--green); } .dot.b4 { background: var(--pink); }
+#browser.is-empty .detail, #browser.is-empty .rail { visibility: hidden; }
 .empty { position: absolute; inset: 120px 200px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 18px; color: var(--text2); line-height: 1.6; }
 
 /* ---------- Letter jump ---------- */
