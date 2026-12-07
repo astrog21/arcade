@@ -49,17 +49,18 @@ them and replaces them in this file with `(saved)`.
 - Boot from the stick (F12). The first start takes a little longer: it
   grows its storage to fill the stick.
 - The **controls set-up** opens on its own. Press each control as it asks:
-  joystick directions, buttons 1–4, Start, Coin, for both players. Hold any
+  each player's joystick and buttons 1–4, then the yellow row left to right
+  (Back, P1 Coin, P1 Start, P2 Coin, P2 Start, Pause), then the flippers. Hold any
   button for 3 seconds to skip a control you don't have. This one mapping
   drives both the front end and every game in MAME.
 - About 2 minutes after boot the cabinet starts copying games from the NAS
   (or connects to it in stream mode). Games appear as they arrive; each new
   game is checked with MAME's own ROM check first, and any that fail stay
-  hidden. Progress is under **Menu** (press 1P + 2P Start together).
+  hidden. Progress is under **Menu** (yellow Pause button).
 
 ## 5. Install onto the SSD
 
-When you're happy, press **1P + 2P Start** together for the menu and choose
+When you're happy, press the yellow **Pause** button for the menu and choose
 **Install onto <drive> — erases it**, pressing Button 1 three times to
 confirm. It copies the system, your settings, favourites, controls and any
 games already on the stick, then tells you to shut down and remove the stick.

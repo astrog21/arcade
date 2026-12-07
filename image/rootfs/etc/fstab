@@ -1,5 +1,4 @@
 # The system root is set up by the initramfs (squashfs + RAM overlay) and the
-# data partition is mounted there at /data. The boot partition holds the
-# boot loader and boot entries; ARCADE-CFG holds arcade.conf (visible in Windows).
-LABEL=ARCADE-BOOT  /efi     vfat  umask=0077,noatime,nofail,x-systemd.device-timeout=45s  0  2
-LABEL=ARCADE-CFG   /config  vfat  umask=0077,noatime,nofail,x-systemd.device-timeout=45s  0  2
+# data partition is mounted there at /data. /efi (ARCADE-BOOT) and /config
+# (ARCADE-CFG) are mounted by arcade-mount-generator from the drive the
+# cabinet booted from, so a second arcade drive plugged in can't be picked up.

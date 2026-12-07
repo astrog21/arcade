@@ -11,6 +11,16 @@ const S = {
   busy: false, controlsConfigured: false, steps: [],
 };
 
+/* ---------- button glyphs: player 1's four blue buttons, the Nth lit ---------- */
+function glyphs(root) {
+  for (const el of (root || document).querySelectorAll('.bg[data-b]')) {
+    if (el.childElementCount) continue;
+    const n = Number(el.dataset.b);
+    el.setAttribute('role', 'img'); el.setAttribute('aria-label', `Button ${n}`);
+    el.innerHTML = [1, 2, 3, 4].map((i) => `<i class="${i === n ? 'on' : ''}"></i>`).join('');
+  }
+}
+
 /* ---------- stage scaling ---------- */
 function fit() {
   const s = Math.min(innerWidth / 1280, innerHeight / 720);
@@ -90,8 +100,9 @@ function drawList() {
   $('browser').classList.toggle('is-empty', !S.view.length);
   if (!S.view.length) {
     $('empty').innerHTML = S.coll === 'fav'
-      ? 'No favourites yet.<br>Press the <span class="dot b2 sm"></span> blue button on any game to add it.'
-      : S.all.length ? 'Nothing in this collection yet.' : 'No games found yet.<br>The cabinet copies games from the NAS on its own — check the Menu (1P + 2P Start) for sync status.';
+      ? 'No favourites yet.<br>Press <span class="bg" data-b="2"></span> (button 2) on any game to add it.'
+      : S.all.length ? 'Nothing in this collection yet.' : 'No games found yet.<br>The cabinet copies games from the NAS on its own — press the yellow <span class="yb">PAUSE</span> button for the Menu and sync status.';
+    glyphs($('empty'));
   }
 }
 
@@ -133,7 +144,7 @@ function drawDetail() {
   $('ctrl').textContent = g.controlsText || '';
   $('played').textContent = g.plays ? `${g.plays} time${g.plays === 1 ? '' : 's'}` : 'Not yet';
   $('favline').classList.toggle('on', !!g.favourite);
-  $('variants').textContent = g.hiddenVariants ? `${g.hiddenVariants} other version${g.hiddenVariants === 1 ? '' : 's'} hidden · showing ${g.versionLabel ? 'the ' + g.versionLabel + ' version' : 'the best version'}` : '';
+  $('variants').textContent = g.hiddenVariants ? `${g.hiddenVariants} other version${g.hiddenVariants === 1 ? '' : 's'} hidden · showing ${g.versionLabel ? 'the ' + String(g.versionLabel).replace(/^the\s+/i, '').replace(/\s+version$/i, '') + ' version' : 'the best version'}` : '';
   const mq = $('marquee'), img = mq.querySelector('img');
   mq.querySelector('.ph').textContent = g.title;
   if (g.marquee) { img.src = 'media://marquee/' + encodeURIComponent(g.marquee); mq.classList.add('has'); }
@@ -190,7 +201,7 @@ function spinWheel(dir) {
   let html = '';
   for (let k = -4; k <= 4; k++) {
     const L = wheelLetters[(wheelPos + k + wheelLetters.length * 9) % wheelLetters.length];
-    html += `<span style="font-size:${sizes[k + 4]}px;opacity:${op[k + 4]};color:${k ? 'var(--text)' : 'var(--amber)'}">${L}</span>`;
+    html += `<span style="font-size:${sizes[k + 4]}px;opacity:${op[k + 4]};color:${k ? 'var(--text)' : 'var(--accent-hi)'}">${L}</span>`;
   }
   $('wheel').innerHTML = html;
   const L = wheelLetters[wheelPos];
@@ -330,25 +341,36 @@ function stopAttract(silent) {
 
 /* ---------- control mapping wizard ---------- */
 let mapState = null;
-const LABEL = { up: 'Joystick up', down: 'Joystick down', left: 'Joystick left', right: 'Joystick right', b1: 'Button 1', b2: 'Button 2', b3: 'Button 3', b4: 'Button 4', start: 'Start', coin: 'Coin' };
+const LABEL = { up: 'joystick up', down: 'joystick down', left: 'joystick left', right: 'joystick right', b1: 'button 1', b2: 'button 2', b3: 'button 3', b4: 'button 4', start: 'Start', coin: 'Coin',
+  back: 'Back / exit', pause: 'Pause', flipL: 'Left flipper', flipR: 'Right flipper' };
+function stepName(p, c) {
+  if (p === 'sys') return `the yellow ${LABEL[c]} button`.replace('yellow Left flipper button', 'left flipper (side of the cabinet)').replace('yellow Right flipper button', 'right flipper (side of the cabinet)');
+  if (c === 'start' || c === 'coin') return `the yellow Player ${p[1]} ${LABEL[c]} button`;
+  return `Player ${p[1]} ${p === 'p1' ? '(blue)' : '(red)'} · ${LABEL[c]}`;
+}
+// The panel drawn the way it's built: yellow row on top, flippers on the sides.
 function drawPlayers() {
-  for (const el of document.querySelectorAll('.player')) {
-    const p = el.dataset.p;
-    el.innerHTML = `<div class="nm">PLAYER ${p[1]}</div><div class="cluster"><div class="stick">${['up', 'down', 'left', 'right'].map((c) => `<i data-k="${p}.${c}" data-c="${c}">${{ up: '▲', down: '▼', left: '◀', right: '▶' }[c]}</i>`).join('')}</div>
-      <div class="btns">${[1, 2, 3, 4].map((b) => `<div class="btn" data-k="${p}.b${b}">${b}</div>`).join('')}</div></div>
-      <div class="scs"><span class="sc" data-k="${p}.start">START</span><span class="sc" data-k="${p}.coin">COIN</span></div>`;
-  }
+  const stick = (p) => `<div class="stick ${p}">${['up', 'down', 'left', 'right'].map((c) => `<i data-k="${p}.${c}" data-c="${c}">${{ up: '▲', down: '▼', left: '◀', right: '▶' }[c]}</i>`).join('')}</div>`;
+  const btns = (p) => `<div class="brow">${[1, 2, 3, 4].map((b) => `<div class="btn ${p}" data-k="${p}.b${b}">${b}</div>`).join('')}</div>`;
+  const y = (k, t) => `<div class="yb-wrap"><div class="ybtn" data-k="${k}"></div><span>${t}</span></div>`;
+  $('panel').innerHTML = `
+    <div class="flipper" data-k="sys.flipL">FLIPPER</div>
+    <div class="cp">
+      <div class="yrow">${y('sys.back', 'BACK')}<div class="ymid">${y('p1.coin', 'P1 COIN')}${y('p1.start', 'P1 START')}${y('p2.coin', 'P2 COIN')}${y('p2.start', 'P2 START')}</div>${y('sys.pause', 'PAUSE')}</div>
+      <div class="prow"><div class="pl">${stick('p1')}${btns('p1')}</div><div class="pl">${stick('p2')}${btns('p2')}</div></div>
+    </div>
+    <div class="flipper" data-k="sys.flipR">FLIPPER</div>`;
 }
 function openMapping() {
   closeAdmin();
   drawPlayers();
-  mapState = { step: 0, mapping: { p1: {}, p2: {} }, used: new Map(), downAt: 0, downCode: null };
+  mapState = { step: 0, mapping: { p1: {}, p2: {}, sys: {} }, used: new Map(), downAt: 0, downCode: null };
   show('mapping'); drawMapping();
 }
 function drawMapping() {
   const steps = S.steps;
   const [p, c] = steps[mapState.step];
-  $('mapPrompt').textContent = `Press Player ${p[1]} · ${LABEL[c]}`;
+  $('mapPrompt').textContent = `Press ${stepName(p, c)}`;
   $('mapStep').textContent = `Step ${mapState.step + 1} of ${steps.length}`;
   for (const el of document.querySelectorAll('[data-k]')) {
     const [pp, cc] = el.dataset.k.split('.');
@@ -360,7 +382,9 @@ function drawMapping() {
 function mapKeyDown(e) {
   if (e.repeat) return;
   // A real keyboard's Esc backs out without saving (only once controls exist).
-  if (e.code === 'Escape' && S.controlsConfigured) { mapState = null; show('browser'); return; }
+  // F10 on the keyboard leaves without saving. (Esc can't: the panel's Back
+  // button usually sends Esc, and it has to be mappable.)
+  if (e.code === 'F10' && S.controlsConfigured) { mapState = null; show('browser'); return; }
   mapState.downAt = Date.now(); mapState.downCode = e.code;
   clearTimeout(mapState.holdT);
   mapState.holdT = setTimeout(() => { mapState.skipNext = true; $('mapMsg').textContent = 'Let go to skip this control'; }, 3000);
@@ -375,7 +399,7 @@ async function mapKeyUp(e) {
     const prev = mapState.used.get(e.code);
     if (prev) { $('mapMsg').textContent = `That one is already ${prev}. Try another.`; return; }
     mapState.mapping[p][c] = e.code;
-    mapState.used.set(e.code, `Player ${p[1]} ${LABEL[c]}`);
+    mapState.used.set(e.code, stepName(p, c));
     $('mapMsg').textContent = '';
   }
   mapState.step++;
@@ -383,8 +407,8 @@ async function mapKeyUp(e) {
   drawMapping();
 }
 async function finishMapping() {
-  const m = { p1: {}, p2: {} };
-  for (const p of ['p1', 'p2']) for (const [k, v] of Object.entries(mapState.mapping[p])) if (v) m[p][k] = v;
+  const m = { p1: {}, p2: {}, sys: {} };
+  for (const p of ['p1', 'p2', 'sys']) for (const [k, v] of Object.entries(mapState.mapping[p])) if (v) m[p][k] = v;
   S.mapping = await api.saveControls(m);
   S.controlsConfigured = true;
   mapState = null;
@@ -514,13 +538,16 @@ async function openReport() {
   $('reportText').textContent = text + '\n\n(Also saved as arcade-diagnostics.txt on the ARCADE-CFG drive.)';
 }
 function drawAdmin() {
+  $('adminItems').style.gridTemplateRows = `repeat(${Math.ceil(adminItems.length / 2)}, auto)`;
   $('adminItems').innerHTML = adminItems.map((it, i) =>
     `<div class="ai${i === adminIdx ? ' on' : ''}"><span>${esc(confirmAt === i ? (it.twice && confirmCount < 1 ? 'This erases that drive (Windows too). Press again…' : `Press again to ${it.label.split(' — ')[0].toLowerCase()}`) : it.label)}</span><span class="val">${it.val ? esc(it.val()) : (it.adjust ? '' : '›')}</span></div>`).join('');
 }
 function closeAdmin() { $('admin').classList.remove('active'); confirmAt = null; }
 async function adminKey(a) {
   const it = adminItems[adminIdx];
+  const half = Math.ceil(adminItems.length / 2);
   if (a === 'up' || a === 'down') { adminIdx = (adminIdx + (a === 'up' ? -1 : 1) + adminItems.length) % adminItems.length; confirmAt = null; }
+  else if ((a === 'left' || a === 'right') && !it.adjust) { const j = adminIdx + (a === 'left' ? -half : half); if (j >= 0 && j < adminItems.length) adminIdx = j; confirmAt = null; }
   else if ((a === 'left' || a === 'right') && it.adjust) await it.adjust(a === 'left' ? -1 : 1);
   else if (a === 'b1' || a === 'start') {
     if (it.confirm && confirmAt !== adminIdx) { confirmAt = adminIdx; confirmCount = 0; }
@@ -534,8 +561,9 @@ async function adminKey(a) {
 // Which logical control a key is, for either player.
 function actionFor(code) {
   const m = S.mapping;
-  for (const p of ['p1', 'p2']) for (const [k, v] of Object.entries(m[p])) if (v === code) return { p, a: k };
-  if (code === 'Escape' || code === 'Backspace') return { p: 'p1', a: 'back' };
+  for (const p of ['p1', 'p2', 'sys']) for (const [k, v] of Object.entries(m[p] || {})) if (v === code) return { p, a: k };
+  if (code === 'Escape' || code === 'Backspace') return { p: 'sys', a: 'back' };
+  if (code === 'F1' || code === 'Tab') return { p: 'sys', a: 'pause' };
   if (code === 'Enter') return { p: 'p1', a: 'b1' };
   return null;
 }
@@ -573,16 +601,27 @@ addEventListener('keydown', (e) => {
     else if (!e.repeat && ['b1', 'b3', 'back', 'start'].includes(a)) $('report').classList.remove('active');
     return;
   }
-  // Menu: 1P + 2P Start together. On an I-PAC that combination arrives as Esc
-  // (1P Start is its shift button and only sends "1" on release); on other
-  // panels both Start keys are held at once. Holding 1P Start also works where
-  // the panel sends it on press.
-  const bothStarts = down.has(S.mapping.p1.start) && down.has(S.mapping.p2.start);
-  if (!e.repeat && (bothStarts || a === 'back') && S.screen !== 'mapping') {
+  // Yellow PAUSE button: menu on/off (F1 or Tab on a keyboard).
+  if (a === 'pause') {
+    if (e.repeat) return;
     if ($('admin').classList.contains('active')) return closeAdmin();
-    clearTimeout(startHoldT); startHoldT = null; menuOpenedByHold = true;
+    clearTimeout(startHoldT); startHoldT = null;
     if (S.screen === 'collections') show('browser');
     return openAdmin();
+  }
+  // Yellow BACK button: close whatever is open.
+  if (a === 'back') {
+    if (e.repeat) return;
+    if ($('admin').classList.contains('active')) return closeAdmin();
+    if (closeWheel()) return;
+    if (S.screen === 'collections') return show('browser');
+    return;
+  }
+  // Pinball flippers: previous / next letter, anywhere in the list.
+  if (a === 'flipL' || a === 'flipR') {
+    if (S.screen === 'browser' && !$('admin').classList.contains('active')) jumpLetter(a === 'flipL' ? -1 : 1);
+    else if (S.screen === 'collections') { colIdx = (colIdx + (a === 'flipL' ? -1 : 1) + colList.length) % colList.length; drawCollections(); }
+    return;
   }
   if ($('admin').classList.contains('active')) { if (!e.repeat || a === 'up' || a === 'down') adminKey(a); return; }
 
@@ -591,7 +630,7 @@ addEventListener('keydown', (e) => {
   if (a === 'start') {
     if (!e.repeat && !startHoldT) {
       menuOpenedByHold = false;
-      startHoldT = setTimeout(() => { if (act.p === 'p1') { menuOpenedByHold = true; openAdmin(); } }, 2000);
+      startHoldT = setTimeout(() => {}, 60000);
     }
     return;
   }
@@ -599,7 +638,7 @@ addEventListener('keydown', (e) => {
   if (S.screen === 'collections') {
     if (a === 'up' || a === 'down') { colIdx = (colIdx + (a === 'up' ? -1 : 1) + colList.length) % colList.length; drawCollections(); }
     else if (!e.repeat && (a === 'b1' || a === 'start')) { show('browser'); setCollection(colList[colIdx].id); }
-    else if (!e.repeat && (a === 'b3' || a === 'back' || a === 'left')) show('browser');
+    else if (!e.repeat && (a === 'b3' || a === 'left')) show('browser');
     return;
   }
 
@@ -651,6 +690,7 @@ api.on('library-changed', async () => {
 /* ---------- boot ---------- */
 (async function boot() {
   fit();
+  glyphs();
   buildList();
   const init = await api.init();
   S.mapping = init.controls.mapping;

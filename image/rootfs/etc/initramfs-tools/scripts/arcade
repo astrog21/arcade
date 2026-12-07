@@ -11,14 +11,81 @@ arcade_param() {
 	done
 }
 
-arcade_find() {
-	local i dev
+# Partition the firmware booted from, as systemd-boot reports it (PARTUUID).
+arcade_boot_partuuid() {
+	local d=/sys/firmware/efi/efivars f
+	[ -d "$d" ] || return 1
+	ls "$d" >/dev/null 2>&1 && [ -n "$(ls "$d")" ] || mount -t efivarfs efivarfs "$d" 2>/dev/null
+	f="$d/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+	[ -f "$f" ] || return 1
+	# 4 bytes of attributes, then the UUID as UTF-16.
+	tail -c +5 "$f" | tr -d '\000' | tr 'A-F' 'a-f'
+}
+
+arcade_disk_of() {	# /dev/sdb3 -> sdb, /dev/nvme0n1p3 -> nvme0n1
+	local n=${1##*/}
+	basename "$(dirname "$(readlink -f /sys/class/block/$n)")"
+}
+
+arcade_first() { local l; read -r l; echo "$l"; }
+
+arcade_label() { blkid -s LABEL -o value "$1" 2>/dev/null; }
+
+# More than one drive can carry the ARCADE labels (a USB stick plus the copy
+# installed on the internal drive, or an old stick left plugged in). Use the
+# drive the cabinet actually booted from; failing that, the first one that
+# holds the system image this boot entry asks for.
+arcade_pick_data() {
+	local ver=$1 i uuid bootdev disk dev cands
 	for i in $(seq 1 150); do
-		dev=$(blkid -L "$1" 2>/dev/null)
-		[ -n "$dev" ] && { echo "$dev"; return 0; }
+		cands=$(blkid -t LABEL=ARCADE-DATA -o device 2>/dev/null)
+		[ -n "$cands" ] && break
 		sleep 0.2
 	done
-	return 1
+	[ -n "$cands" ] || return 1
+	sleep 1; cands=$(blkid -t LABEL=ARCADE-DATA -o device 2>/dev/null)	# let slower drives appear too
+
+	uuid=$(arcade_boot_partuuid)
+	if [ -n "$uuid" ]; then
+		bootdev=$(blkid -t PARTUUID="$uuid" -o device 2>/dev/null | arcade_first)
+		if [ -n "$bootdev" ]; then
+			disk=$(arcade_disk_of "$bootdev")
+			for dev in $cands; do
+				[ "$(arcade_disk_of "$dev")" = "$disk" ] && { echo "$dev"; return 0; }
+			done
+		fi
+	fi
+	mkdir -p /run/arcade/probe
+	for dev in $cands; do
+		if mount -t ext4 -o ro,noload "$dev" /run/arcade/probe 2>/dev/null; then
+			if [ -f "/run/arcade/probe/system/rootfs-${ver}.squashfs" ]; then
+				umount /run/arcade/probe; echo "$dev"; return 0
+			fi
+			umount /run/arcade/probe
+		fi
+	done
+	arcade_first <<EOF
+$cands
+EOF
+}
+
+# Remember the boot and settings partitions on the same drive, so /efi and
+# /config are mounted from it too (see arcade-mount-generator).
+arcade_note_disk() {
+	local disk p dev l out=/run/arcade/devices
+	disk=$(arcade_disk_of "$1")
+	: > "$out"
+	for p in /sys/class/block/"$disk"/"$disk"*; do
+		[ -e "$p/partition" ] || continue
+		dev=/dev/${p##*/}
+		l=$(arcade_label "$dev")
+		case "$l" in
+			ARCADE-BOOT) echo "BOOT=$(blkid -s PARTUUID -o value "$dev")" >> "$out" ;;
+			ARCADE-CFG)  echo "CFG=$(blkid -s PARTUUID -o value "$dev")"  >> "$out" ;;
+			ARCADE-DATA) echo "DATA=$(blkid -s PARTUUID -o value "$dev")" >> "$out" ;;
+		esac
+	done
+	echo "DISK=$disk" >> "$out"
 }
 
 mountroot() {
@@ -28,14 +95,15 @@ mountroot() {
 
 	modprobe -q squashfs; modprobe -q overlay; modprobe -q loop; modprobe -q ext4
 
-	data=$(arcade_find ARCADE-DATA) || panic "arcade: partition ARCADE-DATA not found"
 	mkdir -p /run/arcade/data /run/arcade/ro /run/arcade/rw
+	data=$(arcade_pick_data "$ver") || panic "arcade: partition ARCADE-DATA not found"
+	arcade_note_disk "$data"
 	# Quick repair after a power cut (cabinets get switched off at the wall).
 	e2fsck -p "$data" >/dev/null 2>&1
 	mount -t ext4 -o noatime "$data" /run/arcade/data || panic "arcade: cannot mount $data"
 
 	img=/run/arcade/data/system/rootfs-${ver}.squashfs
-	[ -f "$img" ] || panic "arcade: $img missing"
+	[ -f "$img" ] || panic "arcade: $img missing on $data. Another drive labelled ARCADE-DATA may be plugged in: remove it and restart."
 	mount -t squashfs -o loop,ro "$img" /run/arcade/ro || panic "arcade: cannot mount $img"
 
 	mount -t tmpfs -o mode=0755,size=25% tmpfs /run/arcade/rw

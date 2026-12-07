@@ -6,7 +6,8 @@ interrupts a game.
 
 ## How the cabinet updates itself
 
-1. **20 minutes after it starts, and hourly from 3 to 5 am**, it looks for a
+1. **2 minutes after it starts, every 6 hours after that, and hourly from 3 to 5 am**
+   (or straight away from Menu › Check for updates now), it looks for a
    newer release, in this order:
    - the NAS folder `NAS_UPDATES` (default `arcade/updates` in the share), so
      you can hand it a release without GitHub;

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Mounts /efi (ARCADE-BOOT) and /config (ARCADE-CFG) from the same drive the
+# system started from. The initramfs writes that drive's partition IDs to
+# /run/arcade/devices; mounting by label instead would pick a random drive
+# when a second arcade stick (or the installed copy) is also plugged in.
+out=${1:-/run/systemd/generator}
+BOOT= CFG=
+[ -r /run/arcade/devices ] && . /run/arcade/devices
+
+unit() {	# unit <mount point> <unit name> <partuuid> <label>
+	if [ -n "$3" ]; then what=/dev/disk/by-partuuid/$3; else what=/dev/disk/by-label/$4; fi
+	cat > "$out/$2" <<UNIT
+# Written by arcade-mount-generator
+[Unit]
+Description=Arcade $4 partition
+Documentation=https://github.com/astrog21/arcade
+Before=local-fs.target arcade-config.service
+
+[Mount]
+What=$what
+Where=$1
+Type=vfat
+Options=umask=0077,noatime
+TimeoutSec=45
+UNIT
+	mkdir -p "$out/local-fs.target.wants"
+	ln -sf "../$2" "$out/local-fs.target.wants/$2"
+}
+unit /efi efi.mount "$BOOT" ARCADE-BOOT
+unit /config config.mount "$CFG" ARCADE-CFG

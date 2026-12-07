@@ -39,12 +39,12 @@
     </div>
     <footer class="hints">
       <div><span class="key">▲▼</span>Browse</div>
-      <div><span class="key">◀▶</span>Letter</div>
-      <div><span class="dot b1"></span>Play</div>
-      <div><span class="dot b2"></span>Favourite</div>
-      <div><span class="dot b3"></span>Collections</div>
-      <div><span class="dot b4"></span>Random</div>
-      <div class="push"><span class="key">1P + 2P START</span>Menu</div>
+      <div><span class="key">◀▶</span><span class="or">or</span><span class="flip">FLIPPERS</span>Letter</div>
+      <div><span class="bg" data-b="1"></span>Play</div>
+      <div><span class="bg" data-b="2"></span>Favourite</div>
+      <div><span class="bg" data-b="3"></span>Collections</div>
+      <div><span class="bg" data-b="4"></span>Random</div>
+      <div class="push"><span class="yb">PAUSE</span>Menu</div>
     </footer>
     <div id="empty" class="empty hidden"></div>
   </section>
@@ -64,7 +64,7 @@
       <div id="colList"></div>
     </aside>
     <div class="col-main">
-      <div class="col-head"><h1 id="colTitle"></h1><div class="sub">Play to open this collection · <span class="dot b3 sm"></span> back</div></div>
+      <div class="col-head"><h1 id="colTitle"></h1><div class="sub"><span class="bg" data-b="1"></span> open this collection · <span class="yb">BACK</span> return</div></div>
       <div id="colGrid" class="grid"></div>
     </div>
   </section>
@@ -75,14 +75,11 @@
       <div><div class="eyebrow">SETUP · CONTROLS</div><h1 id="mapPrompt"></h1></div>
       <div id="mapStep" class="map-step"></div>
     </div>
-    <div class="panel">
-      <div class="player" data-p="p1"></div>
-      <div class="player" data-p="p2"></div>
-    </div>
+    <div class="panel" id="panel"></div>
     <div class="cards">
       <div><b>One mapping, both places</b>Saved once, written to the front end and to MAME's controls together.</div>
-      <div><b>Missing a control?</b>Hold any button for 3 seconds to skip this one.</div>
-      <div><b>Open this again</b>Menu (1P + 2P Start) › Set up controls.</div>
+      <div><b>Missing a control?</b>Hold any button for 3 seconds to skip this one. F10 on the keyboard leaves without saving.</div>
+      <div><b>Open this again</b>Yellow PAUSE button for the Menu › Set up controls.</div>
     </div>
     <div id="mapMsg" class="map-msg"></div>
   </section>
@@ -152,7 +149,7 @@
   <!-- Network check report -->
   <section id="report" class="overlay">
     <div class="report-card">
-      <div class="eyebrow">NETWORK CHECK · <span class="dot b3 sm"></span> close · ▲▼ scroll</div>
+      <div class="eyebrow">NETWORK CHECK · <span class="yb">BACK</span> close · ▲▼ scroll</div>
       <pre id="reportText"></pre>
     </div>
   </section>
@@ -160,7 +157,7 @@
   <!-- Launching -->
   <section id="launching" class="overlay">
     <div class="launch-title" id="launchTitle"></div>
-    <div class="launch-sub">Starting… press both Start buttons together to come back</div>
+    <div class="launch-sub">Starting… press the yellow BACK button to come back</div>
   </section>
 
   <div id="toast" class="toast"></div>

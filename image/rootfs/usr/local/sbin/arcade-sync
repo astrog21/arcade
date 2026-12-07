@@ -83,8 +83,10 @@ def main():
         status(True, 'Copying games from the NAS… (the first copy can take a while)', mode='sync', running=True)
         n, e1 = rsync_list(nas_path(c, 'NAS_ROMS'), os.path.join(DATA, 'roms'), zips); total += n
         n2, e2 = rsync_dir(nas_path(c, 'NAS_BIOS'), os.path.join(DATA, 'roms')); total += n2
-        # Games show up now; video snaps and artwork follow.
+        # Games show up now; check their ROMs while videos and artwork follow.
         status(True, f'{n + n2} game file(s) copied · now copying videos and artwork…', mode='sync', running=True)
+        if n + n2:
+            run(['systemctl', 'start', '--no-block', 'arcade-verify.service'])
         n3, _ = rsync_list(nas_path(c, 'NAS_SNAPS'), os.path.join(DATA, 'media/snap'), {k + '.mp4' for k in keys}); total += n3
         n4, _ = rsync_list(nas_path(c, 'NAS_MARQUEES'), os.path.join(DATA, 'media/marquee'), {k + '.png' for k in keys}); total += n4
         n5, _ = rsync_list(nas_path(c, 'NAS_WHEELS'), os.path.join(DATA, 'media/wheel'), {k + '.png' for k in keys}); total += n5

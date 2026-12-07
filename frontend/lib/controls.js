@@ -8,19 +8,26 @@ const store = require('./store');
 const keys = require('./keys');
 const paths = require('./paths');
 
-// Ultimarc I-PAC factory layout (which is also MAME's own default layout).
+// Harry's panel: blue joystick + 4 blue buttons (player 1), red joystick +
+// 4 red buttons (player 2), a row of six yellow buttons across the top
+// (Back, P1 Coin, P1 Start, P2 Coin, P2 Start, Pause) and a pinball flipper
+// button on each side. Defaults are the Ultimarc I-PAC factory keys.
 const DEFAULTS = {
   p1: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight',
         b1: 'ControlLeft', b2: 'AltLeft', b3: 'Space', b4: 'ShiftLeft', start: 'Digit1', coin: 'Digit5' },
   p2: { up: 'KeyR', down: 'KeyF', left: 'KeyD', right: 'KeyG',
         b1: 'KeyA', b2: 'KeyS', b3: 'KeyQ', b4: 'KeyW', start: 'Digit2', coin: 'Digit6' },
+  sys: { back: 'Escape', pause: 'KeyP', flipL: 'ShiftRight', flipR: 'ControlRight' },
 };
 
-// Order the mapping wizard asks for controls in.
+// Order the mapping wizard asks for controls in: each player's joystick and
+// buttons, then the yellow row left to right, then the flippers.
 const STEPS = [];
 for (const p of ['p1', 'p2']) {
-  for (const c of ['up', 'down', 'left', 'right', 'b1', 'b2', 'b3', 'b4', 'start', 'coin']) STEPS.push([p, c]);
+  for (const c of ['up', 'down', 'left', 'right', 'b1', 'b2', 'b3', 'b4']) STEPS.push([p, c]);
 }
+STEPS.push(['sys', 'back'], ['p1', 'coin'], ['p1', 'start'], ['p2', 'coin'], ['p2', 'start'], ['sys', 'pause'],
+  ['sys', 'flipL'], ['sys', 'flipR']);
 
 const FILE = () => path.join(paths.state, 'controls.json');
 
@@ -31,7 +38,7 @@ function load() {
 
 function merge(m) {
   const out = JSON.parse(JSON.stringify(DEFAULTS));
-  if (m) for (const p of ['p1', 'p2']) Object.assign(out[p], m[p] || {});
+  if (m) for (const p of ['p1', 'p2', 'sys']) Object.assign(out[p], m[p] || {});
   return out;
 }
 
@@ -43,7 +50,7 @@ function save(mapping) {
 }
 
 function seq(...codes) {
-  return codes.filter(Boolean).map(keys.mameName).filter(Boolean).join(' OR ');
+  return [...new Set(codes.filter(Boolean).map(keys.mameName).filter(Boolean))].join(' OR ');
 }
 
 // MAME's ctrlr/default.cfg: every port set explicitly so stale MAME defaults
@@ -69,12 +76,12 @@ function mameDefaultCfg(m) {
   add('UI_UP', seq(m.p1.up, 'ArrowUp')); add('UI_DOWN', seq(m.p1.down, 'ArrowDown'));
   add('UI_LEFT', seq(m.p1.left, 'ArrowLeft')); add('UI_RIGHT', seq(m.p1.right, 'ArrowRight'));
   add('UI_SELECT', seq(m.p1.b1, 'Enter'));
-  // Exit: Esc on a keyboard, or both Start buttons held together (the front end
-  // also watches for a 2-second hold, which is the one the help text mentions).
-  const both = [keys.mameName(m.p1.start), keys.mameName(m.p2.start)].filter(Boolean).join(' ');
-  add('UI_CANCEL', ['KEYCODE_ESC', both].filter(Boolean).join(' OR '));
-  // Pause: P1 Start + P1 button 4.
-  add('UI_PAUSE', [keys.mameName(m.p1.start), keys.mameName(m.p1.b4)].filter(Boolean).join(' ') + ' OR KEYCODE_P');
+  // The yellow Back button leaves the game (Esc on a keyboard too); the
+  // yellow Pause button pauses it.
+  add('UI_CANCEL', seq(m.sys.back, 'Escape'));
+  add('UI_PAUSE', seq(m.sys.pause, 'KeyP'));
+  // Flippers: buttons 5 and 6 for player 1 (pinball-style games use them).
+  add('P1_BUTTON5', seq(m.sys.flipL)); add('P1_BUTTON6', seq(m.sys.flipR));
   return `<?xml version="1.0"?>
 <!-- Written by the arcade front end from the panel mapping. Edit controls in the front end, not here. -->
 <mameconfig version="10">

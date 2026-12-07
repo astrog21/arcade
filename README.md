@@ -10,28 +10,38 @@ in step with the Synology NAS, and updates itself overnight.
 | **Games** | MAME 0.278 — 1,962 games curated to what this cabinet can play (then checked against your ROMs) |
 | **Storage** | games and media copied from the NAS onto the cabinet (or played straight from it) |
 | **Updates** | signed, installed overnight, automatic rollback if a version doesn't start |
-| **Hardware** | i5-11400F · GTX 1650 · Ultimarc I-PAC · 2 players × 4 buttons |
+| **Hardware** | i5-11400F · GTX 1650 · Ultimarc I-PAC · 2 players × 4 buttons, 6 system buttons, 2 flippers |
+| **Look** | accent colour is Dulux Wing Commander (#006BAC), the cabinet's paint |
 
 ## Using it
+
+The panel: blue joystick and four blue buttons for player 1, red joystick and
+four red buttons for player 2, six yellow buttons across the top (left to
+right: **Back**, P1 Coin, P1 Start, P2 Coin, P2 Start, **Pause**) and a
+pinball flipper button on each side.
 
 | On the panel | Does |
 |---|---|
 | Joystick ▲▼ | browse (speeds up when held) |
-| Joystick ◀▶ | previous / next letter — hold to spin the letter wheel |
+| Joystick ◀▶, or the flippers | previous / next letter — hold the joystick to spin the letter wheel |
 | Button 1 or Start | play |
 | Button 2 | add to / remove from favourites |
 | Button 3 | collections (favourites, most played, genres, decades…) |
 | Button 4 | random game |
-| 1P + 2P Start together | menu: volume, controls, sync, updates, restart, shut down |
-| **In a game:** 1P + 2P Start together | back to the game list |
-| **In a game:** 1P Start + Button 4 | pause |
+| Yellow **Pause** | menu: volume, controls, sync, updates, restart, shut down |
+| Yellow **Back** | close the menu or collections |
+| **In a game:** yellow **Back** | back to the game list |
+| **In a game:** yellow **Pause** | pause |
+| **In a game:** flippers | player 1 buttons 5 and 6 (pinball games) |
+
+On the keyboard: F1 or Tab opens the menu, Esc is Back.
 
 After a few idle minutes it runs attract mode (random video snaps). Sound
 plays for the first 30 seconds, then goes quiet until someone plays.
 
 ## Changing Wi-Fi or NAS settings
 
-On the cabinet, open the Menu (1P + 2P Start, or Esc on the keyboard) and choose
+On the cabinet, open the Menu (yellow Pause button, or F1 on the keyboard) and choose
 **Network & NAS settings**. Type with the cabinet's USB keyboard (the mouse works
 too), then **Save and connect**: it reconnects, retries the NAS and shows a
 network check. Passwords are kept on the cabinet, not on the USB stick's

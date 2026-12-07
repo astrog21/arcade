@@ -92,17 +92,20 @@ function registerMedia() {
   });
 }
 
-// Hold both Start buttons for 2 s during a game → back to the front end.
+// The yellow Back button closes a game. MAME handles it itself; this is the
+// fallback for a game that has taken over the keyboard (watching the panel
+// directly), and also catches both Start buttons held for 2 s.
 let exitHold = null;
 function watchExitHold() {
   const held = new Set();
   evdev.watch((code, down) => {
     if (down) held.add(code); else held.delete(code);
+    if (!mame.running()) return;
     const m = controls.load().mapping;
-    const a = keys.linuxCode(m.p1.start), b = keys.linuxCode(m.p2.start);
-    const both = held.has(a) && held.has(b);
-    if (both && mame.running() && !exitHold) exitHold = setTimeout(() => mame.stop(), 2000);
-    if (!both && exitHold) { clearTimeout(exitHold); exitHold = null; }
+    const back = held.has(keys.linuxCode(m.sys.back));
+    const both = held.has(keys.linuxCode(m.p1.start)) && held.has(keys.linuxCode(m.p2.start));
+    if ((back || both) && !exitHold) exitHold = setTimeout(() => mame.stop(), back ? 1500 : 2000);
+    if (!back && !both && exitHold) { clearTimeout(exitHold); exitHold = null; }
   });
 }
 
@@ -172,6 +175,16 @@ function watchLibrary() {
   for (const f of [path.join(paths.cache, 'verify.json'), paths.syncStatus]) {
     try { fs.watchFile(f, { interval: 20000 }, kick); } catch {}
   }
+  // While games are still being copied, add them to the list as they land
+  // (every 30 s) instead of only when the whole copy finishes.
+  let lastTotal = -1;
+  setInterval(() => {
+    let running = false;
+    try { running = !!JSON.parse(fs.readFileSync(paths.syncStatus, 'utf8')).running; } catch {}
+    if (!running || mame.running()) return;
+    const total = library.load().total;
+    if (total !== lastTotal) { lastTotal = total; win && win.webContents.send('library-changed'); }
+  }, 30000);
 }
 
 ipcMain.on('ready', () => {
