@@ -21,7 +21,7 @@ function saveSettings(patch) { const s = { ...settings(), ...patch }; store.writ
 
 function run(cmd, args) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout: 15000 }, (err, stdout) => resolve(err ? null : String(stdout).trim()));
+    execFile(cmd, args, { timeout: cmd === 'wpctl' ? 2500 : 15000 }, (err, stdout) => resolve(err ? null : String(stdout).trim()));
   });
 }
 

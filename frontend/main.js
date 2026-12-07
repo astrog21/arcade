@@ -75,6 +75,9 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => { if (!DEV) win.setBounds(mainBounds()); win.show(); win.focus(); });
   screen.on('display-metrics-changed', () => { if (!DEV) win.setBounds(mainBounds()); });
+  // No window manager hands focus back, so keep the keyboard (the I-PAC)
+  // pointed at the game list whenever MAME isn't running.
+  win.on('blur', () => setTimeout(() => { if (!mame.running() && !win.isDestroyed()) win.focus(); }, 300));
   win.webContents.on('render-process-gone', () => setTimeout(() => win.reload(), 1000));
 }
 

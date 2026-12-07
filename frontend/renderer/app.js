@@ -396,9 +396,12 @@ async function finishMapping() {
 let adminIdx = 0, adminItems = [], confirmAt = null, confirmCount = 0;
 async function openAdmin() {
   closeWheel();
-  const vol = await api.volume();
-  S.volume = vol == null ? 80 : vol;
-  S.sinks = (await api.action('sinks')) || [];
+  // Open straight away; volume and sound outputs fill in when the sound
+  // system answers.
+  if (S.volume == null) S.volume = 80;
+  S.sinks = S.sinks || [];
+  api.volume().then((v) => { if (v != null) { S.volume = v; drawAdmin(); } });
+  api.action('sinks').then((s) => { if (s) { S.sinks = s; drawAdmin(); } });
   adminItems = [
     { id: 'volume', label: 'Volume', val: () => `${S.volume}%`, adjust: async (d) => { S.volume = await api.volume(S.volume + d * 5); } },
     { id: 'output', label: 'Sound output', val: () => (S.sinks.find((x) => x.current) || { name: '—' }).name.slice(0, 34),
