@@ -55,8 +55,14 @@ def bind(src, dst):
 
 def main():
     c = config()
-    if not mount_nas(c):
-        status(False, 'Could not reach the NAS — check NAS_HOST/NAS_SHARE/NAS_USER in arcade.conf')
+    ok, why = mount_nas(c, detail=True)
+    if not ok:
+        status(False, f'Could not open the NAS share: {why}. Trying again in 5 minutes.')
+        # Keep trying (Wi-Fi may still be connecting), and leave a report on
+        # the ARCADE-CFG drive.
+        run(['systemd-run', '--on-active=5min', '--unit=arcade-sync-retry', '--collect',
+             '/usr/bin/systemctl', 'start', 'arcade-sync.service'])
+        run(['/usr/local/sbin/arcade-netcheck'])
         return 1
     db = read_json(GAMEDB, {'games': []})
     games = db['games']

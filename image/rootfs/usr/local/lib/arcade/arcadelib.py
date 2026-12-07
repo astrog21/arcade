@@ -104,25 +104,48 @@ def version_key(v):
 NAS_MOUNT = os.path.join(RUN, 'nas')
 
 
-def mount_nas(c):
-    """Mount the NAS share read-only at /run/arcade/nas. Returns True on success."""
+MOUNT_ERRORS = {
+    '13': 'wrong NAS user name or password (permission denied)',
+    '2': 'share not found — check NAS_SHARE',
+    '112': 'NAS not answering — check NAS_HOST',
+    '113': 'no route to the NAS — check NAS_HOST and the network',
+    '115': 'NAS not answering on file-sharing port 445',
+    '111': 'NAS refused the connection — is SMB enabled on the Synology?',
+    '95': 'SMB version not supported — enable SMB2/SMB3 on the Synology',
+}
+last_mount_error = ''
+
+
+def mount_nas(c, detail=False):
+    """Mount the NAS share read-only at /run/arcade/nas. Returns True on success
+    (or (ok, reason) with detail=True)."""
+    global last_mount_error
     if os.path.ismount(NAS_MOUNT):
-        return True
+        return (True, '') if detail else True
     if not (c.get('NAS_HOST') and c.get('NAS_SHARE')):
-        return False
+        last_mount_error = 'NAS_HOST / NAS_SHARE not filled in'
+        return (False, last_mount_error) if detail else False
     os.makedirs(NAS_MOUNT, exist_ok=True)
     cred = os.path.join(RUN, 'nas.cred')
     with open(os.open(cred, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
         f.write(f"username={c.get('NAS_USER') or 'guest'}\npassword={c.get('NAS_PASSWORD', '')}\n")
-    src = f"//{c['NAS_HOST']}/{c['NAS_SHARE']}"
+    host = c['NAS_HOST'].strip().strip('\\/')
+    share = c['NAS_SHARE'].strip().strip('\\/')
+    src = f"//{host}/{share}"
+    last = ''
     for vers in ('3.0', '2.1', '2.0'):
         r = run(['mount', '-t', 'cifs', src, NAS_MOUNT, '-o',
                  f'ro,credentials={cred},vers={vers},iocharset=utf8,uid=0,gid=0,file_mode=0444,dir_mode=0555,nobrl,cache=loose'])
         if r.returncode == 0:
-            return True
+            last_mount_error = ''
+            return (True, '') if detail else True
         last = r.stderr.strip()
+    m = re.search(r'error\((\d+)\)', last)
+    reason = MOUNT_ERRORS.get(m.group(1), '') if m else ''
+    first = next((l.strip() for l in last.splitlines() if 'error(' in l), (last.splitlines() or ['mount failed'])[0].strip())
+    last_mount_error = f'{reason} [{first}]' if reason else first
     log('NAS mount failed:', last)
-    return False
+    return (False, last_mount_error) if detail else False
 
 
 def nas_path(c, key):

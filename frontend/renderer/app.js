@@ -413,6 +413,7 @@ async function openAdmin() {
     { id: 'snapVolume', label: 'Video snap volume', val: () => `${S.settings.snapVolume}%`, adjust: async (d) => { S.settings = await api.settings({ snapVolume: Math.max(0, Math.min(100, S.settings.snapVolume + d * 10)) }); } },
     { id: 'attract', label: 'Attract mode after', val: () => `${S.settings.attractAfterMinutes} min`, adjust: async (d) => { S.settings = await api.settings({ attractAfterMinutes: Math.max(1, Math.min(30, S.settings.attractAfterMinutes + d)) }); } },
     { id: 'controls', label: 'Set up controls', run: openMapping },
+    { id: 'netcheck', label: 'Network check', run: openReport },
     { id: 'sync', label: 'Copy new games from the NAS now', run: async () => { await api.action('sync'); toast('Sync started — new games appear when it finishes'); } },
     { id: 'update', label: 'Check for updates now', run: async () => { await api.action('update'); toast('Checking for updates in the background'); } },
     { id: 'rescan', label: 'Reload game list', run: async () => { await api.action('rescan'); await refreshGames(); toast(`${S.all.length} games`); } },
@@ -451,6 +452,14 @@ async function openAdmin() {
     `Last NAS sync: ${st.sync ? `${ago(st.sync.finished)} — ${esc(st.sync.message || '')}` : 'never'}`,
     `Updates: ${st.update ? `${esc(st.update.message || '')} (${ago(st.update.checked)})` : 'not checked yet'}`,
   ].join('<br>');
+}
+async function openReport() {
+  closeAdmin();
+  $('reportText').textContent = 'Checking the network, NAS and GitHub… (up to a minute)';
+  $('report').classList.add('active');
+  $('reportText').scrollTop = 0;
+  const text = await api.action('netcheck');
+  $('reportText').textContent = text + '\n\n(Also saved as arcade-diagnostics.txt on the ARCADE-CFG drive.)';
 }
 function drawAdmin() {
   $('adminItems').innerHTML = adminItems.map((it, i) =>
@@ -499,6 +508,12 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (!act) return;
+  if ($('report').classList.contains('active')) {
+    const t = $('reportText');
+    if (a === 'up' || a === 'down') t.scrollTop += (a === 'up' ? -1 : 1) * 60;
+    else if (!e.repeat && ['b1', 'b3', 'back', 'start'].includes(a)) $('report').classList.remove('active');
+    return;
+  }
   // Menu: 1P + 2P Start together. On an I-PAC that combination arrives as Esc
   // (1P Start is its shift button and only sends "1" on release); on other
   // panels both Start keys are held at once. Holding 1P Start also works where

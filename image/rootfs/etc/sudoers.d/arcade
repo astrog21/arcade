@@ -1,4 +1,5 @@
 # The front end's menu may restart/shut down the cabinet and start a sync or
 # update check — nothing else.
 arcade ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/bin/systemctl start --no-block arcade-sync.service, /usr/bin/systemctl start --no-block arcade-update.service
+arcade ALL=(root) NOPASSWD: /usr/local/sbin/arcade-netcheck
 arcade ALL=(root) NOPASSWD: /usr/local/sbin/arcade-install --list, /usr/local/sbin/arcade-install --yes /dev/*

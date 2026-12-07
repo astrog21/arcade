@@ -161,6 +161,10 @@ h1 { margin: 0; font-family: var(--display); font-weight: 700; }
 .ai .val { font-variant-numeric: tabular-nums; }
 .admin-status { font-size: 12px; color: var(--text3); line-height: 1.7; border-top: 1px solid var(--line2); padding-top: 12px; }
 
+#report { background: rgba(6,7,11,.95); align-items: center; justify-content: center; }
+.report-card { width: 1180px; height: 640px; padding: 24px 28px; border-radius: 18px; background: var(--bg2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+#reportText { flex: 1; margin: 0; overflow: hidden; font-family: 'DejaVu Sans Mono', monospace; font-size: 15px; line-height: 1.55; color: var(--text); white-space: pre-wrap; }
+
 /* ---------- Launching / toast ---------- */
 #launching { background: #000; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
 .launch-title { font-family: var(--display); font-weight: 700; font-size: 44px; }

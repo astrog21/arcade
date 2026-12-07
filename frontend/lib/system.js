@@ -55,6 +55,10 @@ async function setSink(id) { await run('wpctl', ['set-default', String(id)]); re
 // Privileged actions go through sudo rules the image installs for exactly
 // these commands (see image/rootfs/etc/sudoers.d/arcade).
 const power = (what) => run('sudo', ['-n', '/usr/bin/systemctl', what === 'off' ? 'poweroff' : 'reboot']);
+const netcheck = () => new Promise((resolve) => {
+  execFile('sudo', ['-n', '/usr/local/sbin/arcade-netcheck'], { timeout: 90000 }, (err, stdout, stderr) =>
+    resolve(String(stdout || '').trim() || String(stderr || err || 'Network check failed to run').trim()));
+});
 const syncNow = () => run('sudo', ['-n', '/usr/bin/systemctl', 'start', '--no-block', 'arcade-sync.service']);
 const updateNow = () => run('sudo', ['-n', '/usr/bin/systemctl', 'start', '--no-block', 'arcade-update.service']);
 
@@ -96,4 +100,4 @@ function status(library) {
   };
 }
 
-module.exports = { sinks, setSink, installTargets, installTo, settings, saveSettings, getVolume, setVolume, power, syncNow, updateNow, status };
+module.exports = { netcheck, sinks, setSink, installTargets, installTo, settings, saveSettings, getVolume, setVolume, power, syncNow, updateNow, status };

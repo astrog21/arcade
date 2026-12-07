@@ -83,3 +83,5 @@ gdisk
 efibootmgr
 parted
 systemd-timesyncd
+iproute2
+iputils-ping

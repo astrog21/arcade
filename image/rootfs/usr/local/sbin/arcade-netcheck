@@ -1,0 +1,132 @@
+#!/usr/bin/python3
+"""Network check: what the cabinet can and can't reach, in plain words.
+
+Shown in the front end (Menu › Network check) and saved to the ARCADE-CFG
+drive as arcade-diagnostics.txt, so it can be read on a PC too. Passwords
+are never included.
+"""
+import os
+import socket
+import ssl
+import subprocess
+import sys
+import time
+import urllib.request
+
+sys.path.insert(0, '/usr/local/lib/arcade')
+from arcadelib import *  # noqa
+
+lines = []
+
+
+def say(ok, label, detail=''):
+    mark = 'OK  ' if ok is True else ('FAIL' if ok is False else '    ')
+    lines.append(f'{mark} {label}' + (f' — {detail}' if detail else ''))
+
+
+def sh(*cmd, timeout=10):
+    try:
+        r = subprocess.run(cmd, text=True, capture_output=True, timeout=timeout)
+        return r.returncode, (r.stdout + r.stderr).strip()
+    except Exception as e:  # noqa
+        return 1, str(e)
+
+
+def tcp(host, port, timeout=4):
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True, ''
+    except Exception as e:  # noqa
+        return False, str(e)
+
+
+def main():
+    c = config()
+    lines.append(f'Arcade network check · {time.strftime("%Y-%m-%d %H:%M:%S %Z")} · version {current_version()}')
+    lines.append('')
+
+    # Link and address
+    _, addrs = sh('ip', '-4', '-br', 'addr')
+    real = [l for l in addrs.splitlines() if not l.startswith('lo')]
+    say(any('UP' in l and '/' in l for l in real), 'Network address', '; '.join(' '.join(l.split()) for l in real) or 'none')
+    _, nm = sh('nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device')
+    say(None, 'NetworkManager', nm.replace('\n', '; '))
+
+    # Gateway
+    _, route = sh('ip', 'route', 'show', 'default')
+    gw = route.split()[2] if route.startswith('default via') else ''
+    if gw:
+        rc, _ = sh('ping', '-c', '1', '-W', '2', gw)
+        say(rc == 0, f'Router {gw} answers ping')
+    else:
+        say(False, 'Default route (router)', 'none — not connected to a network')
+
+    # DNS
+    try:
+        target = os.path.realpath('/etc/resolv.conf')
+        servers = [l.split()[1] for l in open('/etc/resolv.conf') if l.startswith('nameserver')]
+        say(bool(servers), 'DNS servers', f"{', '.join(servers) or 'none'} (from {target})")
+    except Exception as e:  # noqa
+        say(False, 'DNS servers', f'/etc/resolv.conf unreadable: {e}')
+    for name in ('github.com', 'api.github.com'):
+        try:
+            ip = socket.getaddrinfo(name, 443, proto=socket.IPPROTO_TCP)[0][4][0]
+            say(True, f'Look up {name}', ip)
+        except Exception as e:  # noqa
+            say(False, f'Look up {name}', str(e))
+
+    # Internet / GitHub
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{c.get('UPDATE_REPO') or 'astrog21/arcade'}/releases/latest",
+                                     headers={'User-Agent': 'arcade-netcheck'})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            say(True, 'GitHub releases', f'HTTP {r.status}')
+    except urllib.error.HTTPError as e:
+        say(e.code == 404, 'GitHub releases', f'HTTP {e.code}' + (' (no release published yet — that is fine)' if e.code == 404 else ''))
+    except Exception as e:  # noqa
+        say(False, 'GitHub releases', str(e))
+    say(None, 'Clock', time.strftime('%Y-%m-%d %H:%M:%S %Z'))
+
+    # NAS
+    host, share = c.get('NAS_HOST', ''), c.get('NAS_SHARE', '')
+    say(bool(host and share), 'arcade.conf NAS settings',
+        f"NAS_HOST={host or '(blank)'} NAS_SHARE={share or '(blank)'} NAS_USER={c.get('NAS_USER') or '(blank)'} "
+        f"password {'set' if c.get('NAS_PASSWORD') else 'NOT set'}")
+    if host:
+        try:
+            ip = socket.getaddrinfo(host, 445)[0][4][0]
+            say(True, f'Look up {host}', ip)
+        except Exception as e:  # noqa
+            ip = None
+            say(False, f'Look up {host}', f'{e} — use the NAS IP address in NAS_HOST')
+        if ip:
+            ok, err = tcp(ip, 445)
+            say(ok, f'NAS file sharing (SMB port 445) on {ip}', err)
+        if share:
+            ok, err = mount_nas(c, detail=True)
+            say(ok, f'Open share //{host}/{share}', err)
+            if ok:
+                for key in ('NAS_ROMS', 'NAS_BIOS', 'NAS_SNAPS', 'NAS_MARQUEES', 'NAS_WHEELS'):
+                    p = nas_path(c, key)
+                    n = len(os.listdir(p)) if p and os.path.isdir(p) else 0
+                    say(n > 0, f'{key}', f"{c.get(key)} — {n} files" if n else f"{c.get(key)} — folder not found in the share")
+
+    # Recent sync / update results
+    for name, path in (('Last NAS sync', os.path.join(STATE, 'sync-status.json')),
+                       ('Last update check', os.path.join(STATE, 'update-status.json'))):
+        s = read_json(path, {}) or {}
+        say(None, name, f"{s.get('finished') or s.get('checked') or 'never'} · {s.get('message', '')}")
+
+    text = '\n'.join(lines) + '\n'
+    for out in (os.path.join(RUN, 'netcheck.txt'), '/config/arcade-diagnostics.txt'):
+        try:
+            with open(out, 'w', newline='\r\n' if out.startswith('/config') else '\n') as f:
+                f.write(text)
+            os.chmod(out, 0o644)
+        except OSError:
+            pass
+    print(text)
+
+
+if __name__ == '__main__':
+    main()

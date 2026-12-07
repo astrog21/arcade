@@ -58,9 +58,12 @@ def sha256(path):
 
 class NasSource:
     name = 'NAS'
+    error = ''
 
     def __init__(self, c):
-        self.dir = nas_path(c, 'NAS_UPDATES') if mount_nas(c) else None
+        ok, why = mount_nas(c, detail=True)
+        self.dir = nas_path(c, 'NAS_UPDATES') if ok else None
+        self.error = '' if ok else f'NAS: {why}'
 
     def ok(self):
         return self.dir and os.path.exists(os.path.join(self.dir, 'manifest.json'))
@@ -71,6 +74,7 @@ class NasSource:
 
 class GitHubSource:
     name = 'GitHub'
+    error = ''
 
     def __init__(self, c):
         self.repo = c.get('UPDATE_REPO') or 'astrog21/arcade'
@@ -86,7 +90,11 @@ class GitHubSource:
     def ok(self):
         try:
             rel = json.load(self._req(f'https://api.github.com/repos/{self.repo}/releases/latest'))
+        except urllib.error.HTTPError as e:
+            self.error = 'no release published yet' if e.code == 404 else f'GitHub HTTP {e.code}'
+            return False
         except Exception as e:  # noqa
+            self.error = f'GitHub not reachable ({getattr(e, "reason", e)})'
             log('GitHub:', e)
             return False
         self.assets = {a['name']: a['url'] for a in rel.get('assets', [])}
@@ -179,7 +187,8 @@ def main():
         status(f'Running {current_version()}', pending=None)
     os.makedirs(SYSTEM_DIR, exist_ok=True)
     reached = False
-    for src in (NasSource(c), GitHubSource(c)):
+    sources = (NasSource(c), GitHubSource(c))
+    for src in sources:
         try:
             if src.ok():
                 reached = True
@@ -188,7 +197,8 @@ def main():
         except Exception as e:  # noqa
             status(f'Update check via {src.name} failed: {e}')
     if not reached:
-        status('No update source reachable (NAS updates folder or GitHub)')
+        why = '; '.join(s.error for s in sources if s.error) or 'no update files in the NAS updates folder'
+        status(f'No update found ({why})')
     maybe_restart(c)
 
 

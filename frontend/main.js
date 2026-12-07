@@ -128,6 +128,7 @@ ipcMain.handle('action', async (_e, name) => {
   if (name === 'update') return system.updateNow();
   if (name === 'rescan') return library.load();
   if (name === 'sinks') return system.sinks();
+  if (name === 'netcheck') return system.netcheck();
   if (name.startsWith('sink:')) return system.setSink(Number(name.slice(5)));
   if (name === 'install-targets') return system.installTargets();
   if (name.startsWith('install:')) {
