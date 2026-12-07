@@ -22,8 +22,8 @@ in step with the Synology NAS, and updates itself overnight.
 | Button 2 | add to / remove from favourites |
 | Button 3 | collections (favourites, most played, genres, decades…) |
 | Button 4 | random game |
-| Hold 1P Start (2 s) | menu: volume, controls, sync, updates, restart, shut down |
-| **In a game:** hold both Start buttons (2 s) | back to the game list |
+| 1P + 2P Start together | menu: volume, controls, sync, updates, restart, shut down |
+| **In a game:** 1P + 2P Start together | back to the game list |
 | **In a game:** 1P Start + Button 4 | pause |
 
 After a few idle minutes it runs attract mode (random video snaps). Sound

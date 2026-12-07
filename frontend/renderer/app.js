@@ -91,7 +91,7 @@ function drawList() {
   if (!S.view.length) {
     $('empty').innerHTML = S.coll === 'fav'
       ? 'No favourites yet.<br>Press the <span class="dot b2 sm"></span> blue button on any game to add it.'
-      : S.all.length ? 'Nothing in this collection yet.' : 'No games found yet.<br>The cabinet copies games from the NAS on its own — check the Menu (hold 1P Start) for sync status.';
+      : S.all.length ? 'Nothing in this collection yet.' : 'No games found yet.<br>The cabinet copies games from the NAS on its own — check the Menu (1P + 2P Start) for sync status.';
   }
 }
 
@@ -482,8 +482,10 @@ function actionFor(code) {
 const held = {};
 let startHoldT = null, lrHoldT = null, menuOpenedByHold = false;
 
+const down = new Set();
 addEventListener('keydown', (e) => {
   e.preventDefault();
+  down.add(e.code);
   resetIdle();
   if (S.busy) return;
   if (S.screen === 'mapping' && mapState) return mapKeyDown(e);
@@ -497,11 +499,26 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (!act) return;
+  // Menu: 1P + 2P Start together. On an I-PAC that combination arrives as Esc
+  // (1P Start is its shift button and only sends "1" on release); on other
+  // panels both Start keys are held at once. Holding 1P Start also works where
+  // the panel sends it on press.
+  const bothStarts = down.has(S.mapping.p1.start) && down.has(S.mapping.p2.start);
+  if (!e.repeat && (bothStarts || a === 'back') && S.screen !== 'mapping') {
+    if ($('admin').classList.contains('active')) return closeAdmin();
+    clearTimeout(startHoldT); startHoldT = null; menuOpenedByHold = true;
+    if (S.screen === 'collections') show('browser');
+    return openAdmin();
+  }
   if ($('admin').classList.contains('active')) { if (!e.repeat || a === 'up' || a === 'down') adminKey(a); return; }
 
-  // Hold 1P Start for 2 s → menu (a quick tap still plays).
-  if (a === 'start' && act.p === 'p1') {
-    if (!e.repeat && !startHoldT) { menuOpenedByHold = false; startHoldT = setTimeout(() => { menuOpenedByHold = true; openAdmin(); }, 2000); }
+  // Start buttons act on release, so pressing both for the menu never starts
+  // a game first. Holding 1P Start for 2 s also opens the menu.
+  if (a === 'start') {
+    if (!e.repeat && !startHoldT) {
+      menuOpenedByHold = false;
+      startHoldT = setTimeout(() => { if (act.p === 'p1') { menuOpenedByHold = true; openAdmin(); } }, 2000);
+    }
     return;
   }
 
@@ -532,10 +549,11 @@ addEventListener('keydown', (e) => {
 
 addEventListener('keyup', (e) => {
   e.preventDefault();
+  down.delete(e.code);
   if (S.screen === 'mapping' && mapState) return mapKeyUp(e);
   const act = actionFor(e.code);
   if (!act) return;
-  if (act.a === 'start' && act.p === 'p1' && startHoldT) {
+  if (act.a === 'start' && startHoldT) {
     clearTimeout(startHoldT); startHoldT = null;
     if (menuOpenedByHold || S.busy || $('admin').classList.contains('active')) return;
     if (S.screen === 'browser') play(S.view[S.idx]);

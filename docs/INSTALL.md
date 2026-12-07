@@ -55,11 +55,11 @@ them and replaces them in this file with `(saved)`.
 - About 2 minutes after boot the cabinet starts copying games from the NAS
   (or connects to it in stream mode). Games appear as they arrive; each new
   game is checked with MAME's own ROM check first, and any that fail stay
-  hidden. Progress is under **Menu** (hold 1P Start).
+  hidden. Progress is under **Menu** (press 1P + 2P Start together).
 
 ## 5. Install onto the SSD
 
-When you're happy, hold **1P Start** for the menu and choose
+When you're happy, press **1P + 2P Start** together for the menu and choose
 **Install onto <drive> — erases it**, pressing Button 1 three times to
 confirm. It copies the system, your settings, favourites, controls and any
 games already on the stick, then tells you to shut down and remove the stick.
