@@ -87,6 +87,11 @@ PKGS=$(grep -v '^\s*#' "$HERE/packages.txt" | grep -v '^\s*$' | tr '\n' ' ')
 in_root apt-get update -qq
 in_root apt-get -y -qq -o Dpkg::Options::=--force-confold dist-upgrade
 in_root apt-get -y -qq -o Dpkg::Options::=--force-confold install $PKGS
+# Drop kernels replaced by the upgrade above (each one is ~350 MB of modules).
+in_root apt-get -y -qq autoremove --purge
+for k in $(ls "$ROOT/usr/lib/modules" | sort -V | head -n -1); do
+	rm -rf "$ROOT/usr/lib/modules/$k" "$ROOT/boot/vmlinuz-$k" "$ROOT/boot/initrd.img-$k" "$ROOT/boot/config-$k" "$ROOT/boot/System.map-$k"
+done
 
 log "trim: firmware, kernel drivers and GPU compute libraries this cabinet never uses"
 # This PC: NVIDIA GTX 1650 + Realtek LAN/Wi-Fi/Bluetooth (B560M DS3H AC).
@@ -120,7 +125,7 @@ in_root id arcade >/dev/null 2>&1 || in_root useradd -m -s /bin/bash -G input,vi
 in_root passwd -l arcade >/dev/null
 in_root passwd -l root >/dev/null
 cp -a "$HERE/rootfs/." "$ROOT/"
-mkdir -p "$ROOT/etc/arcade" "$ROOT/data" "$ROOT/efi"
+mkdir -p "$ROOT/etc/arcade" "$ROOT/data" "$ROOT/efi" "$ROOT/config"
 cp "$UPDATE_PUBKEY" "$ROOT/etc/arcade/update-signing.pub"
 chmod 440 "$ROOT/etc/sudoers.d/arcade"
 

@@ -1,11 +1,12 @@
-ARCADE BOOT DRIVE
-=================
+ARCADE SETTINGS DRIVE
+=====================
 
-arcade.conf   Wi-Fi, NAS and update settings. Edit it in Notepad, save,
-              then boot the cabinet from this drive.
+arcade.conf   Wi-Fi, NAS and update settings. Open it in Notepad, fill it
+              in, save, then boot the cabinet from this stick.
 
-EFI\Linux     One file per installed version of the system. The newest one
-              that boots properly is used; a broken update falls back to the
-              previous one on its own. Don't rename these.
+Windows may also say another part of this stick "needs to be formatted".
+Click CANCEL: that's the cabinet's own storage (a Linux format Windows can't
+read). Formatting it would wipe the stick.
 
-Hold Space while the cabinet starts to pick a version by hand.
+The boot files live on a hidden partition Windows doesn't show. To pick a
+system version by hand, hold Space while the cabinet starts.

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Early-boot setup from /efi/arcade.conf: data folders, passwords, Wi-Fi,
+"""Early-boot setup from arcade.conf (ARCADE-CFG drive): data folders, passwords, Wi-Fi,
 time zone, SSH. Runs before the network and the front end start."""
 import os
 import pwd

@@ -1,8 +1,8 @@
 [Unit]
 Description=Arcade: apply arcade.conf (folders, Wi-Fi, SSH, time zone)
 DefaultDependencies=no
-After=local-fs.target efi.mount
-Wants=efi.mount
+After=local-fs.target efi.mount config.mount
+Wants=efi.mount config.mount
 Before=network-pre.target NetworkManager.service arcade-session.service
 Wants=network-pre.target
 

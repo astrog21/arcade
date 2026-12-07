@@ -54,7 +54,7 @@ also clears per-game control overrides so nothing stale survives.
 
 | Path | What |
 |---|---|
-| `/efi/arcade.conf` | settings you edit from Windows |
+| `/config/arcade.conf` | settings you edit from Windows (ARCADE-CFG drive) |
 | `/efi/EFI/Linux/arcade-*.efi` | one boot entry per installed version |
 | `/data/system/rootfs-*.squashfs` | the matching system images |
 | `/data/roms` | ROM zips (merged set) + BIOS/device zips |

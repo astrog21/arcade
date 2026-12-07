@@ -5,7 +5,7 @@
     arcade-install --yes /dev/nvme0n1
 
 ERASES the target drive (Windows included), then lays it out like the USB
-stick: ARCADE-BOOT + ARCADE-DATA. Copies the system, settings, favourites,
+stick: ARCADE-BOOT + ARCADE-CFG + ARCADE-DATA. Copies the system, settings, favourites,
 controls and any games/media already on the stick, and registers the drive
 with the PC's firmware so it boots on its own.
 """
@@ -68,19 +68,25 @@ def install(disk):
     subprocess.run(['wipefs', '-a', disk], capture_output=True)
     sh('sgdisk', '-Z', disk)
     sh('sgdisk', '-o', '-n', '1:2048:+512M', '-t', '1:ef00', '-c', '1:ARCADE-BOOT',
-       '-n', '2:0:0', '-t', '2:8300', '-c', '2:ARCADE-DATA', disk)
+       '-n', '2:0:+32M', '-t', '2:0700', '-c', '2:ARCADE-CFG',
+       '-n', '3:0:0', '-t', '3:8300', '-c', '3:ARCADE-DATA', disk)
     sh('partprobe', disk); sh('udevadm', 'settle'); time.sleep(2)
     # The new partitions use the same labels as the stick's, so give them
     # temporary ones until the copy is done (the stick keeps booting meanwhile).
-    p1, p2 = part(disk, 1), part(disk, 2)
+    p1, pc, p2 = part(disk, 1), part(disk, 2), part(disk, 3)
     sh('mkfs.vfat', '-F', '32', '-n', 'ARCADE-NEWB', p1)
+    sh('mkfs.vfat', '-F', '16', '-n', 'ARCADE-NEWC', pc)
     sh('mkfs.ext4', '-q', '-F', '-L', 'ARCADE-NEWD', '-m', '1', p2)
     mnt = '/run/arcade/install'
-    os.makedirs(mnt + '/boot', exist_ok=True); os.makedirs(mnt + '/data', exist_ok=True)
-    sh('mount', p1, mnt + '/boot'); sh('mount', p2, mnt + '/data')
+    for d in ('boot', 'cfg', 'data'):
+        os.makedirs(f'{mnt}/{d}', exist_ok=True)
+    sh('mount', p1, mnt + '/boot'); sh('mount', pc, mnt + '/cfg'); sh('mount', p2, mnt + '/data')
     try:
         say('Copying the system…')
-        sh('rsync', '-rt', '--exclude', 'EFI/Linux/*', EFI + '/', mnt + '/boot/')
+        sh('rsync', '-rt', '--exclude', 'EFI/Linux/*', '--exclude', 'arcade.conf', EFI + '/', mnt + '/boot/')
+        sh('cp', CONF, mnt + '/cfg/arcade.conf')
+        if os.path.exists('/config/README.txt'):
+            sh('cp', '/config/README.txt', mnt + '/cfg/README.txt')
         os.makedirs(mnt + '/boot/EFI/Linux', exist_ok=True)
         cur = [f for f in os.listdir(EFI + '/EFI/Linux') if f.startswith(f'arcade-{v}')]
         for f in cur:
@@ -93,8 +99,10 @@ def install(disk):
         open(mnt + '/data/state/.grown', 'w').close()
     finally:
         subprocess.run(['sync'])
-        subprocess.run(['umount', mnt + '/boot']); subprocess.run(['umount', mnt + '/data'])
+        for d in ('boot', 'cfg', 'data'):
+            subprocess.run(['umount', f'{mnt}/{d}'])
     sh('fatlabel', p1, 'ARCADE-BOOT')
+    sh('fatlabel', pc, 'ARCADE-CFG')
     sh('e2label', p2, 'ARCADE-DATA')
     say('Registering with the PC firmware…')
     subprocess.run(['efibootmgr', '-q', '-c', '-d', disk, '-p', '1', '-L', 'Arcade',

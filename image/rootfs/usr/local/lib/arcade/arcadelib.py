@@ -7,7 +7,9 @@ import time
 from datetime import datetime, timezone
 
 EFI = '/efi'
-CONF = os.path.join(EFI, 'arcade.conf')
+# arcade.conf lives on the small ARCADE-CFG drive, which Windows shows like
+# any USB drive (it hides the boot partition). Older sticks kept it on /efi.
+CONF = '/config/arcade.conf' if os.path.exists('/config/arcade.conf') else os.path.join(EFI, 'arcade.conf')
 DATA = '/data'
 SECRETS = os.path.join(DATA, 'state', 'secrets.conf')
 STATE = os.path.join(DATA, 'state')

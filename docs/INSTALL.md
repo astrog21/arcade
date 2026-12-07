@@ -28,8 +28,10 @@ step 3).
 
 ## 3. Fill in arcade.conf
 
-After writing, Windows shows a small drive called **ARCADE-BOOT**. Open
-`arcade.conf` in Notepad and fill in:
+After writing, unplug the stick and plug it back in. Windows shows a small
+drive called **ARCADE-CFG**. (If Windows says another drive on the stick
+"needs to be formatted", click **Cancel** — that's the cabinet's own Linux
+storage.) Open `arcade.conf` in Notepad and fill in:
 
 - `WIFI_SSID` / `WIFI_PASSWORD` — or leave blank and plug in a network cable
   (recommended for a cabinet).
