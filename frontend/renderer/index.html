@@ -13,7 +13,11 @@
   <section id="browser" class="screen active">
     <header class="topbar">
       <div class="logo">ARCADE</div>
-      <div id="chips" class="chips"></div>
+      <div class="tabs">
+        <span class="fl l" aria-label="Left flipper">◀ L</span>
+        <div class="tabs-view"><div id="chips" class="chips"></div></div>
+        <span class="fl r" aria-label="Right flipper">R ▶</span>
+      </div>
     </header>
     <div class="body">
       <div id="rail" class="rail"></div>
@@ -39,10 +43,11 @@
     </div>
     <footer class="hints">
       <div><span class="key">▲▼</span>Browse</div>
-      <div><span class="key">◀▶</span><span class="or">or</span><span class="flip">FLIPPERS</span>Letter</div>
+      <div><span class="key">◀▶</span>Letter</div>
+      <div><span class="flip">FLIPPERS</span>Collection</div>
       <div><span class="bg" data-b="1"></span>Play</div>
       <div><span class="bg" data-b="2"></span>Favourite</div>
-      <div><span class="bg" data-b="3"></span>Collections</div>
+      <div><span class="bg" data-b="3"></span>All collections</div>
       <div><span class="bg" data-b="4"></span>Random</div>
       <div class="push"><span class="yb">PAUSE</span>Menu</div>
     </footer>
@@ -59,14 +64,11 @@
 
   <!-- 3 · Collections -->
   <section id="collections" class="screen">
-    <aside class="side">
-      <div class="logo">ARCADE</div>
-      <div id="colList"></div>
-    </aside>
-    <div class="col-main">
-      <div class="col-head"><h1 id="colTitle"></h1><div class="sub"><span class="bg" data-b="1"></span> open this collection · <span class="yb">BACK</span> return</div></div>
-      <div id="colGrid" class="grid"></div>
+    <div class="cv-head">
+      <div><div class="eyebrow">COLLECTIONS</div><h1 id="cvNow"></h1></div>
+      <div class="cv-keys"><span class="key">▲▼◀▶</span> choose · <span class="bg" data-b="1"></span> open · <span class="yb">BACK</span> return</div>
     </div>
+    <div class="cv-body"><div id="cvRows" class="cv-rows"></div></div>
   </section>
 
   <!-- 4 · Control mapping -->
@@ -158,6 +160,16 @@
   <section id="launching" class="overlay">
     <div class="launch-title" id="launchTitle"></div>
     <div class="launch-sub">Starting… press the yellow BACK button to come back</div>
+  </section>
+
+  <!-- Controls for this game, shown for a few seconds before it starts -->
+  <section id="howto" class="overlay">
+    <div class="ht-head">
+      <div><div class="eyebrow">HOW TO PLAY</div><h1 id="htTitle"></h1><div class="ht-meta" id="htMeta"></div></div>
+      <div class="ht-go"><span class="bg" data-b="1"></span> start now · <span class="yb">BACK</span> cancel</div>
+    </div>
+    <div class="ht-panel" id="htPanel"></div>
+    <div class="ht-foot"><div id="htNote"></div><div class="ht-bar"><i id="htBar"></i></div></div>
   </section>
 
   <div id="toast" class="toast"></div>

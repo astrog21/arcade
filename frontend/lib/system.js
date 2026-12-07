@@ -12,6 +12,7 @@ const SETTINGS_DEFAULTS = {
   attractAfterMinutes: 3,  // idle time before attract mode
   attractSoundSeconds: 30, // attract mode goes silent after this
   attractSwapSeconds: 20,  // a different game every N seconds
+  controlsCardSeconds: 5,  // how long the controls screen shows before a game (0 = off)
 };
 
 const SETTINGS = () => path.join(paths.state, 'settings.json');

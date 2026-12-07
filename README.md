@@ -23,18 +23,25 @@ pinball flipper button on each side.
 | On the panel | Does |
 |---|---|
 | Joystick ▲▼ | browse (speeds up when held) |
-| Joystick ◀▶, or the flippers | previous / next letter — hold the joystick to spin the letter wheel |
+| Joystick ◀▶ | previous / next letter — hold to spin the letter wheel |
+| Flippers | previous / next collection (the pills along the top) |
 | Button 1 or Start | play |
 | Button 2 | add to / remove from favourites |
-| Button 3 | collections (favourites, most played, genres, decades…) |
+| Button 3 | all collections, as rows of cards (your games, picks, genres, decades) |
 | Button 4 | random game |
 | Yellow **Pause** | menu: volume, controls, sync, updates, restart, shut down |
-| Yellow **Back** | close the menu or collections |
+| Yellow **Back** | close the menu or collections; in a collection, back to All games |
 | **In a game:** yellow **Back** | back to the game list |
 | **In a game:** yellow **Pause** | pause |
 | **In a game:** flippers | player 1 buttons 5 and 6 (pinball games) |
 
 On the keyboard: F1 or Tab opens the menu, Esc is Back.
+
+Before each game a **How to play** screen shows that game's buttons for 5
+seconds (Button 1 starts straight away, Back cancels; Menu › Show game
+controls before playing sets 3, 5 or 8 seconds, or off). Button names come
+from MAME and controls.dat; games that don't name their buttons show them
+by number.
 
 After a few idle minutes it runs attract mode (random video snaps). Sound
 plays for the first 30 seconds, then goes quiet until someone plays.
@@ -59,7 +66,7 @@ from the menu.
 |---|---|
 | `frontend/` | the front end (Electron; plain HTML/CSS/JS, no framework) |
 | `tools/build-gamedb.py` | turns MAME's database into the curated game list |
-| `data/` | catver.ini, mature.ini, bestgames.ini (progettoSNAPS) |
+| `data/` | catver.ini, mature.ini, bestgames.ini (progettoSNAPS); button-labels.json (from [MAMEMapper](https://github.com/TVsIan/MAMEMapper), GPL-3.0: MAME port names + controls.dat) |
 | `image/` | the operating system: package list, system files, build scripts |
 | `keys/update-signing.pub` | public key the cabinet uses to check updates |
 | `.github/workflows/` | **Build MAME** and **Release** pipelines |

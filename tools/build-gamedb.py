@@ -7,6 +7,8 @@ Inputs (besides MAME's -listxml output) live in ../data:
   catver.ini     genre for every set           (progettoSNAPS, AntoPISA)
   mature.ini     adult-content sets            (same)
   bestgames.ini  community ratings, for the "Classics" collection
+  button-labels.json  what each button does, for the controls screen
+                 (tools/build-button-labels.py; MAME's names + controls.dat)
 
 What gets in — one entry per game, and only games this cabinet can play:
   * arcade machines only: coin-operated, in an allowed genre, not a BIOS,
@@ -278,6 +280,11 @@ def main():
             for n in names:
                 best[n] = int(m.group(1))
 
+    try:
+        labels = json.load(open(os.path.join(DATA, 'button-labels.json')))
+    except FileNotFoundError:
+        labels = {}
+
     machines = parse(args.listxml)
     groups = collections.defaultdict(list)
     for m in machines.values():
@@ -320,6 +327,7 @@ def main():
             'controlsText': controls_text(g),
             'status': g['status'],
             'rating': best.get(g['name'], best.get(parent)),
+            'labels': (labels.get(g['name']) or labels.get(parent) or [])[:g['buttons']],
             'media': [g['name']] + ([parent] if parent != g['name'] else []) + others,
             'hiddenVariants': len(members) - 1,
             'versionLabel': version_label(g['desc']),

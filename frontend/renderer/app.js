@@ -32,23 +32,35 @@ addEventListener('resize', fit);
 const letterOf = (g) => { const c = (g.sortKey || g.title)[0].toUpperCase(); return c >= 'A' && c <= 'Z' ? c : '#'; };
 const byTitle = (a, b) => a.sortKey.localeCompare(b.sortKey);
 
+// Every collection, in the order the flippers step through them. `group`
+// is the row it sits in on the Collections screen.
 function collections() {
   const out = [
-    { id: 'all', name: 'All games', games: S.all },
-    { id: 'fav', name: 'Favourites', games: S.all.filter((g) => g.favourite) },
-    { id: 'recent', name: 'Recently played', games: S.all.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed.localeCompare(a.lastPlayed)).slice(0, 60), ordered: true },
-    { id: 'most', name: 'Most played', games: S.all.filter((g) => g.plays > 0).sort((a, b) => b.plays - a.plays).slice(0, 60), ordered: true },
-    { id: 'two', name: '2-player games', games: S.all.filter((g) => g.players >= 2) },
+    { id: 'all', group: 'Your games', name: 'All games', games: S.all },
+    { id: 'fav', group: 'Your games', name: 'Favourites', games: S.all.filter((g) => g.favourite) },
+    { id: 'recent', group: 'Your games', name: 'Recently played', games: S.all.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed.localeCompare(a.lastPlayed)).slice(0, 60), ordered: true },
+    { id: 'most', group: 'Your games', name: 'Most played', games: S.all.filter((g) => g.plays > 0).sort((a, b) => b.plays - a.plays).slice(0, 60), ordered: true },
+    { id: 'classics', group: 'Picks', name: 'Classics', games: S.all.filter((g) => (g.rating || 0) >= 80) },
+    { id: 'two', group: 'Picks', name: '2 players at once', games: S.all.filter((g) => g.players >= 2) },
+    { id: 'easy', group: 'Picks', name: 'Pick up and play', games: S.all.filter((g) => (g.buttons || 0) <= 2 && (g.rating || 0) >= 60) },
   ];
   const genres = new Map();
   for (const g of S.all) if (g.genre) { const k = g.genre.split(' / ')[0]; (genres.get(k) || genres.set(k, []).get(k)).push(g); }
   [...genres.entries()].filter(([, v]) => v.length >= 8).sort((a, b) => b[1].length - a[1].length)
-    .forEach(([k, v]) => out.push({ id: 'genre:' + k, name: k, games: v }));
-  for (const [from, label] of [[1970, '1970s'], [1980, '1980s'], [1990, '1990s'], [2000, '2000s and later']]) {
+    .forEach(([k, v]) => out.push({ id: 'genre:' + k, group: 'Genres', name: k, games: v }));
+  for (const [from, label] of [[1970, '1970s'], [1980, '1980s'], [1990, '1990s'], [2000, '2000s +']]) {
     const v = S.all.filter((g) => { const y = parseInt(g.year, 10); return y >= from && (from === 2000 || y < from + 10); });
-    if (v.length) out.push({ id: 'decade:' + from, name: label, games: v });
+    if (v.length) out.push({ id: 'decade:' + from, group: 'Decades', name: label, games: v });
   }
   return out;
+}
+// What the flippers cycle through: everything that has games in it.
+const cyclable = () => collections().filter((c) => c.id === 'all' || c.id === S.coll || c.games.length);
+function stepCollection(dir) {
+  const list = cyclable();
+  const i = Math.max(0, list.findIndex((c) => c.id === S.coll));
+  const next = list[(i + dir + list.length) % list.length];
+  setCollection(next.id, (S.view[S.idx] || {}).id);
 }
 
 function setCollection(id, keepGameId) {
@@ -107,10 +119,19 @@ function drawList() {
 }
 
 function drawChips() {
-  const fav = S.all.filter((g) => g.favourite).length;
-  const chips = [['all', `All games · ${S.all.length.toLocaleString()}`], ['fav', `Favourites · ${fav}`], ['recent', 'Recently played'], ['most', 'Most played']];
-  if (!chips.some(([id]) => id === S.coll)) chips.push([S.coll, S.collName]);
-  $('chips').innerHTML = chips.map(([id, label]) => `<div class="chip${id === S.coll ? ' on' : ''}">${esc(label)}</div>`).join('');
+  const list = cyclable();
+  const track = $('chips');
+  track.innerHTML = list.map((c) => `<div class="chip${c.id === S.coll ? ' on' : ''}">${esc(c.name)}${c.id === S.coll ? ` <i>${c.games.length.toLocaleString()}</i>` : ''}</div>`).join('');
+  // Slide the strip so the current pill sits in the middle (or as far left as it can).
+  requestAnimationFrame(() => {
+    const on = track.querySelector('.on'); if (!on) return;
+    const vw = track.parentElement.clientWidth;
+    const max = Math.max(0, track.scrollWidth - vw);
+    const x = Math.min(max, Math.max(0, on.offsetLeft + on.offsetWidth / 2 - vw / 2));
+    track.style.transform = `translateX(${-x}px)`;
+    track.parentElement.classList.toggle('more-l', x > 2);
+    track.parentElement.classList.toggle('more-r', x < max - 2);
+  });
 }
 
 function drawRail() {
@@ -134,8 +155,12 @@ function drawDetail() {
   clearTimeout(snapTimer);
   video.pause(); box.classList.remove('playing', 'waiting');
   if (!g) { $('title').textContent = ''; return; }
+  // Only the visible list may drive the video and the marquee screen: a
+  // background refresh (new games arriving) must not start sound behind
+  // attract mode, a game or the menu.
+  const onScreen = () => S.screen === 'browser' && !S.busy;
   clearTimeout(marqueeT);
-  marqueeT = setTimeout(() => api.marquee({ file: g.marquee, title: g.title }), 150);
+  if (onScreen()) marqueeT = setTimeout(() => { if (onScreen()) api.marquee({ file: g.marquee, title: g.title }); }, 150);
   $('title').textContent = g.title;
   $('title').classList.toggle('long', g.title.length > 22);
   $('maker').textContent = [g.maker, g.year].filter(Boolean).join(' · ');
@@ -153,6 +178,7 @@ function drawDetail() {
     box.classList.add('waiting');
     // Only start video once the selection settles, so fast scrolling stays fast.
     snapTimer = setTimeout(() => {
+      if (!onScreen()) return;
       video.src = 'media://snap/' + encodeURIComponent(g.snap);
       video.muted = false;
       video.volume = (S.settings.snapVolume || 70) / 100;
@@ -227,11 +253,63 @@ function toast(msg) {
 }
 
 /* ---------- playing ---------- */
+/* ---------- controls screen before a game ---------- */
+let howto = null;   // { g, timer } while it's showing
+function drawHowto(g) {
+  const L = g.labels || [];
+  const n = Math.max(0, Math.min(4, g.buttons || 0));
+  const named = L.some(Boolean);
+  const two = (g.players || 1) >= 2;
+  const btn = (p, i) => {
+    const used = i < n;
+    const label = used ? (L[i] || `Button ${i + 1}`) : '';
+    return `<div class="ht-b ${p}${used ? ' on' : ''}"><div class="dot">${i + 1}</div><span>${esc(label)}</span></div>`;
+  };
+  const side = (p, title) => `<div class="ht-side ${p}"><div class="ht-who">${title}</div>
+      <div class="ht-cluster"><div class="ht-stick ${p}"><i></i><span>${esc(g.controlsText ? g.controlsText.split(' · ')[0] : 'Joystick')}</span></div>
+      <div class="ht-btns">${[0, 1, 2, 3].map((i) => btn(p, i)).join('')}</div></div></div>`;
+  const y = (t, d) => `<div class="ht-y"><div class="dot"></div><b>${t}</b><span>${d}</span></div>`;
+  $('htTitle').textContent = g.title;
+  $('htMeta').textContent = [g.maker, g.year, two ? '1–2 players' : '1 player'].filter(Boolean).join(' · ');
+  $('htPanel').innerHTML = `
+    <div class="ht-yrow">${y('BACK', 'Leave the game')}${y('P1 COIN', 'Credit')}${y('P1 START', 'Start')}${two ? y('P2 COIN', 'Credit') + y('P2 START', 'Join in') : ''}${y('PAUSE', 'Pause')}</div>
+    <div class="ht-sides">${side('p1', 'PLAYER 1')}${two ? side('p2', 'PLAYER 2') : ''}</div>`;
+  $('htNote').textContent = n === 0 ? 'Joystick only — no buttons in this game.'
+    : named ? 'Coin, then Start. Player 2 joins with their own coin and Start.'
+    : "This game doesn't name its buttons, so they're shown by number.";
+  if (!two) $('htNote').textContent = $('htNote').textContent.replace(' Player 2 joins with their own coin and Start.', '');
+}
+function showHowto(g) {
+  const secs = S.settings.controlsCardSeconds ?? 5;
+  if (!secs) return launch(g);
+  drawHowto(g);
+  const bar = $('htBar');
+  bar.style.transition = 'none'; bar.style.width = '0%';
+  $('howto').classList.add('active');
+  requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `width ${secs}s linear`; bar.style.width = '100%'; }));
+  howto = { g, timer: setTimeout(() => howtoGo(), secs * 1000) };
+}
+function howtoGo() {
+  if (!howto) return;
+  const { g, timer } = howto; clearTimeout(timer); howto = null;
+  $('howto').classList.remove('active');
+  launch(g);
+}
+function howtoCancel() {
+  if (!howto) return;
+  clearTimeout(howto.timer); howto = null;
+  $('howto').classList.remove('active');
+  S.busy = false; resetIdle();
+}
+
 async function play(g) {
   if (!g || S.busy) return;
   S.busy = true;
   stopAttract(true);
   $('snap').pause();
+  showHowto(g);
+}
+async function launch(g) {
   $('launchTitle').textContent = g.title;
   $('launching').classList.add('active');
   const ok = await api.play(g.id);
@@ -266,22 +344,51 @@ function randomGame() {
   drawList(); drawDetail();
 }
 
-/* ---------- collections screen ---------- */
-let colList = [], colIdx = 0;
+/* ---------- collections screen: rows of cards, joystick moves in 2D ---------- */
+let colRows = [], colR = 0, colC = 0;
 function openCollections() {
-  colList = collections();
-  colIdx = Math.max(0, colList.findIndex((c) => c.id === S.coll));
+  const groups = new Map();
+  for (const c of collections()) (groups.get(c.group) || groups.set(c.group, []).get(c.group)).push(c);
+  colRows = [...groups.entries()].map(([name, items]) => ({ name, items }));
+  colR = 0; colC = 0;
+  colRows.forEach((r, ri) => r.items.forEach((c, ci) => { if (c.id === S.coll) { colR = ri; colC = ci; } }));
+  $('cvRows').innerHTML = colRows.map((r, ri) => `<div class="cv-row" data-r="${ri}"><div class="cv-label">${esc(r.name)}</div>
+    <div class="cv-view"><div class="cv-track">${r.items.map((c, ci) => card(c, ri, ci)).join('')}</div></div></div>`).join('');
   show('collections'); drawCollections();
 }
-function drawCollections() {
-  const top = Math.max(0, Math.min(colIdx - 6, colList.length - 13));
-  $('colList').innerHTML = colList.slice(top, top + 13).map((c, i) =>
-    `<div class="col${i + top === colIdx ? ' on' : ''}"><span>${esc(c.name)}</span><span>${c.games.length || ''}</span></div>`).join('');
-  const c = colList[colIdx];
-  $('colTitle').textContent = c.name;
-  $('colGrid').innerHTML = c.games.slice(0, 8).map((g) => `<div class="tile"><div class="art">${g.wheel ? `<img src="media://wheel/${encodeURIComponent(g.wheel)}" alt="">` : `<b>${esc(g.title)}</b>`}</div><div class="nm">${esc(g.title)}</div><div class="mt">${esc([g.maker, g.year].filter(Boolean).join(' · '))}</div></div>`).join('')
-    || '<div class="mt" style="grid-column:1/-1;color:var(--text3)">Nothing here yet.</div>';
+function card(c, ri, ci) {
+  // Up to four logos from the best-rated games in it that have art.
+  const pics = c.games.filter((g) => g.wheel || g.marquee).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 4)
+    .map((g) => g.wheel ? `<img src="media://wheel/${encodeURIComponent(g.wheel)}" alt="">` : `<img class="mq" src="media://marquee/${encodeURIComponent(g.marquee)}" alt="">`);
+  const n = c.games.length;
+  return `<div class="cv-card" data-r="${ri}" data-c="${ci}"><div class="cv-art n${pics.length}">${pics.join('') || `<b>${esc(c.name)}</b>`}</div>
+    <div class="cv-nm">${esc(c.name)}</div><div class="cv-ct">${n ? `${n.toLocaleString()} game${n === 1 ? '' : 's'}` : 'Nothing yet'}</div></div>`;
 }
+function drawCollections() {
+  for (const el of document.querySelectorAll('.cv-card')) el.classList.toggle('on', +el.dataset.r === colR && +el.dataset.c === colC);
+  for (const el of document.querySelectorAll('.cv-row')) el.classList.toggle('on', +el.dataset.r === colR);
+  // Keep the chosen card in view: rows slide sideways, the page slides up.
+  const row = document.querySelector(`.cv-row[data-r="${colR}"]`);
+  const track = row.querySelector('.cv-track'), on = row.querySelector('.cv-card.on');
+  const vw = track.parentElement.clientWidth, max = Math.max(0, track.scrollWidth - vw);
+  track.style.transform = `translateX(${-Math.min(max, Math.max(0, on.offsetLeft - 40))}px)`;
+  const rows = $('cvRows'), vh = rows.parentElement.clientHeight;
+  const y = Math.min(Math.max(0, rows.scrollHeight - vh), Math.max(0, row.offsetTop - 10));
+  rows.style.transform = `translateY(${-y}px)`;
+  const c = colRows[colR].items[colC];
+  $('cvNow').textContent = c.name;
+}
+function colKey(a) {
+  if (a === 'up' || a === 'down') {
+    colR = (colR + (a === 'up' ? -1 : 1) + colRows.length) % colRows.length;
+    colC = Math.min(colC, colRows[colR].items.length - 1);
+  } else if (a === 'left' || a === 'right' || a === 'flipL' || a === 'flipR') {
+    const n = colRows[colR].items.length, d = a === 'left' || a === 'flipL' ? -1 : 1;
+    colC = (colC + d + n) % n;
+  } else return false;
+  drawCollections(); return true;
+}
+function openChosenCollection() { show('browser'); setCollection(colRows[colR].items[colC].id, (S.view[S.idx] || {}).id); }
 
 /* ---------- screens ---------- */
 function show(name) {
@@ -436,6 +543,8 @@ async function openAdmin() {
       } },
     { id: 'snapVolume', label: 'Video snap volume', val: () => `${S.settings.snapVolume}%`, adjust: async (d) => { S.settings = await api.settings({ snapVolume: Math.max(0, Math.min(100, S.settings.snapVolume + d * 10)) }); } },
     { id: 'attract', label: 'Attract mode after', val: () => `${S.settings.attractAfterMinutes} min`, adjust: async (d) => { S.settings = await api.settings({ attractAfterMinutes: Math.max(1, Math.min(30, S.settings.attractAfterMinutes + d)) }); } },
+    { id: 'howto', label: 'Show game controls before playing', val: () => (S.settings.controlsCardSeconds ? `${S.settings.controlsCardSeconds} s` : 'Off'),
+      adjust: async (d) => { const v = [0, 3, 5, 8]; const i = Math.max(0, v.indexOf(S.settings.controlsCardSeconds ?? 5)); S.settings = await api.settings({ controlsCardSeconds: v[Math.max(0, Math.min(v.length - 1, i + d))] }); } },
     { id: 'controls', label: 'Set up controls', run: openMapping },
     { id: 'settings', label: 'Network & NAS settings', run: openSettings },
     { id: 'netcheck', label: 'Network check', run: openReport },
@@ -583,6 +692,13 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
   down.add(e.code);
   resetIdle();
+  if (howto) {
+    if (e.repeat) return;
+    const k = (actionFor(e.code) || {}).a;
+    if (k === 'back') howtoCancel();
+    else if (k === 'b1' || k === 'start') howtoGo();
+    return;
+  }
   if (S.busy) return;
   if (S.screen === 'mapping' && mapState) return mapKeyDown(e);
   const act = actionFor(e.code);
@@ -615,12 +731,13 @@ addEventListener('keydown', (e) => {
     if ($('admin').classList.contains('active')) return closeAdmin();
     if (closeWheel()) return;
     if (S.screen === 'collections') return show('browser');
+    if (S.screen === 'browser' && S.coll !== 'all') return setCollection('all', (S.view[S.idx] || {}).id);
     return;
   }
-  // Pinball flippers: previous / next letter, anywhere in the list.
+  // Pinball flippers: previous / next collection (the pills along the top).
   if (a === 'flipL' || a === 'flipR') {
-    if (S.screen === 'browser' && !$('admin').classList.contains('active')) jumpLetter(a === 'flipL' ? -1 : 1);
-    else if (S.screen === 'collections') { colIdx = (colIdx + (a === 'flipL' ? -1 : 1) + colList.length) % colList.length; drawCollections(); }
+    if (S.screen === 'browser' && !$('admin').classList.contains('active')) { closeWheel(); stepCollection(a === 'flipL' ? -1 : 1); }
+    else if (S.screen === 'collections') colKey(a);
     return;
   }
   if ($('admin').classList.contains('active')) { if (!e.repeat || a === 'up' || a === 'down') adminKey(a); return; }
@@ -636,9 +753,10 @@ addEventListener('keydown', (e) => {
   }
 
   if (S.screen === 'collections') {
-    if (a === 'up' || a === 'down') { colIdx = (colIdx + (a === 'up' ? -1 : 1) + colList.length) % colList.length; drawCollections(); }
-    else if (!e.repeat && (a === 'b1' || a === 'start')) { show('browser'); setCollection(colList[colIdx].id); }
-    else if (!e.repeat && (a === 'b3' || a === 'left')) show('browser');
+    if (colKey(a)) return;
+    if (e.repeat) return;
+    if (a === 'b1') openChosenCollection();
+    else if (a === 'b3') show('browser');
     return;
   }
 
@@ -671,7 +789,7 @@ addEventListener('keyup', (e) => {
     clearTimeout(startHoldT); startHoldT = null;
     if (menuOpenedByHold || S.busy || $('admin').classList.contains('active')) return;
     if (S.screen === 'browser') play(S.view[S.idx]);
-    else if (S.screen === 'collections') { show('browser'); setCollection(colList[colIdx].id); }
+    else if (S.screen === 'collections') openChosenCollection();
   }
   if (act.a === 'left' || act.a === 'right') { clearTimeout(lrHoldT); closeWheel(); }
   if (act.a === 'up' || act.a === 'down') held.ud = 0;

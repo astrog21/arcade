@@ -75,6 +75,6 @@ jobs:
         run: |
           V=${{ steps.v.outputs.ver }}
           gh release view "mame-$V" >/dev/null 2>&1 && { echo "already published by another run"; exit 0; }
-          gh release create "mame-$V" --title "MAME 0.${V#0} for the cabinet" \
+          gh release create "mame-$V" --latest=false --title "MAME 0.${V#0} for the cabinet" \
             --notes "MAME built for Ubuntu 24.04 x86-64 (used by the image build)." \
             "mame-$V-linux-x86_64.tar.zst" "mame-$V-listxml.xml.zst"
