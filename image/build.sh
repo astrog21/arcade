@@ -149,7 +149,7 @@ echo "$VERSION" > "$ROOT/opt/arcade/VERSION"
 
 log "services"
 for u in arcade-config.service arcade-session.service arcade-health.service arcade-sync.timer \
-	arcade-update.timer arcade-firstboot.service NetworkManager.service systemd-timesyncd.service \
+	arcade-update.timer arcade-firstboot.service arcade-backup-shutdown.service NetworkManager.service systemd-timesyncd.service \
 	systemd-networkd-wait-online.service; do
 	in_root systemctl enable "$u" >/dev/null 2>&1 || echo "  (not enabling $u)"
 done

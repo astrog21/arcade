@@ -40,6 +40,7 @@ function collections() {
     { id: 'fav', group: 'Your games', name: 'Favourites', games: S.all.filter((g) => g.favourite) },
     { id: 'recent', group: 'Your games', name: 'Recently played', games: S.all.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed.localeCompare(a.lastPlayed)).slice(0, 60), ordered: true },
     { id: 'most', group: 'Your games', name: 'Most played', games: S.all.filter((g) => g.plays > 0).sort((a, b) => b.plays - a.plays).slice(0, 60), ordered: true },
+    { id: 'continue', group: 'Your games', name: 'Continue playing', games: S.all.filter((g) => g.saved).sort((a, b) => b.saved.localeCompare(a.saved)), ordered: true },
     { id: 'classics', group: 'Picks', name: 'Classics', games: S.all.filter((g) => (g.rating || 0) >= 80) },
     { id: 'two', group: 'Picks', name: '2 players at once', games: S.all.filter((g) => g.players >= 2) },
     { id: 'easy', group: 'Picks', name: 'Pick up and play', games: S.all.filter((g) => (g.buttons || 0) <= 2 && (g.rating || 0) >= 60) },
@@ -257,7 +258,7 @@ function toast(msg) {
 let howto = null;   // { g, timer } while it's showing
 function drawHowto(g) {
   const L = g.labels || [];
-  const n = Math.max(0, Math.min(4, g.buttons || 0));
+  const n = Math.max(0, Math.min(4, g.uses ?? g.buttons ?? 0));
   const named = L.some(Boolean);
   const two = (g.players || 1) >= 2;
   const btn = (p, i) => {
@@ -278,22 +279,35 @@ function drawHowto(g) {
     : named ? 'Coin, then Start. Player 2 joins with their own coin and Start.'
     : "This game doesn't name its buttons, so they're shown by number.";
   if (!two) $('htNote').textContent = $('htNote').textContent.replace(' Player 2 joins with their own coin and Start.', '');
+  // A saved place: offer to carry on (no countdown, so nobody loses it by waiting).
+  const when = g.saved ? agoText(g.saved) : '';
+  $('htGo').innerHTML = g.saved
+    ? `<span class="ht-choice"><span class="bg" data-b="1"></span> New game</span><span class="ht-choice on"><span class="bg" data-b="2"></span> Continue where you left off <i>${esc(when)}</i></span><span class="yb">BACK</span>`
+    : '<span class="bg" data-b="1"></span> start now · <span class="yb">BACK</span> cancel';
+  glyphs($('htGo'));
+  $('howto').classList.toggle('saved', !!g.saved);
+}
+function agoText(iso) {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
 }
 function showHowto(g) {
   const secs = S.settings.controlsCardSeconds ?? 5;
-  if (!secs) return launch(g);
+  if (!secs && !g.saved) return launch(g);
   drawHowto(g);
   const bar = $('htBar');
   bar.style.transition = 'none'; bar.style.width = '0%';
   $('howto').classList.add('active');
+  if (g.saved) { howto = { g, timer: null }; return; }
   requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `width ${secs}s linear`; bar.style.width = '100%'; }));
   howto = { g, timer: setTimeout(() => howtoGo(), secs * 1000) };
 }
-function howtoGo() {
+// fresh: start the game from the beginning (forgetting any saved place).
+function howtoGo(resume) {
   if (!howto) return;
   const { g, timer } = howto; clearTimeout(timer); howto = null;
   $('howto').classList.remove('active');
-  launch(g);
+  launch(g, { fresh: !!g.saved && !resume });
 }
 function howtoCancel() {
   if (!howto) return;
@@ -309,10 +323,10 @@ async function play(g) {
   $('snap').pause();
   showHowto(g);
 }
-async function launch(g) {
+async function launch(g, how = {}) {
   $('launchTitle').textContent = g.title;
   $('launching').classList.add('active');
-  const ok = await api.play(g.id);
+  const ok = await api.play(g.id, how);
   if (!ok) { $('launching').classList.remove('active'); S.busy = false; }
 }
 api.on('game-ended', async ({ id, ok, error }) => {
@@ -525,6 +539,10 @@ async function finishMapping() {
 
 /* ---------- menu ---------- */
 let adminIdx = 0, adminItems = [], confirmAt = null, confirmCount = 0;
+function toggle(key, label) {
+  const flip = async () => { S.settings = await api.settings({ [key]: !S.settings[key] }); };
+  return { id: key, label, val: () => (S.settings[key] ? 'On' : 'Off'), adjust: flip, run: async () => { await flip(); drawAdmin(); } };
+}
 async function openAdmin() {
   closeWheel();
   // Open straight away; volume and sound outputs fill in when the sound
@@ -545,12 +563,23 @@ async function openAdmin() {
     { id: 'attract', label: 'Attract mode after', val: () => `${S.settings.attractAfterMinutes} min`, adjust: async (d) => { S.settings = await api.settings({ attractAfterMinutes: Math.max(1, Math.min(30, S.settings.attractAfterMinutes + d)) }); } },
     { id: 'howto', label: 'Show game controls before playing', val: () => (S.settings.controlsCardSeconds ? `${S.settings.controlsCardSeconds} s` : 'Off'),
       adjust: async (d) => { const v = [0, 3, 5, 8]; const i = Math.max(0, v.indexOf(S.settings.controlsCardSeconds ?? 5)); S.settings = await api.settings({ controlsCardSeconds: v[Math.max(0, Math.min(v.length - 1, i + d))] }); } },
+    toggle('levelling', 'Even out game volume'),
+    toggle('bezels', 'Artwork around games (bezels)'),
+    { id: 'crt', label: 'Picture style', val: () => (S.settings.crt ? 'CRT' : 'Sharp'), adjust: async () => { S.settings = await api.settings({ crt: !S.settings.crt }); }, run: async () => { S.settings = await api.settings({ crt: !S.settings.crt }); drawAdmin(); } },
     { id: 'controls', label: 'Set up controls', run: openMapping },
     { id: 'settings', label: 'Network & NAS settings', run: openSettings },
     { id: 'netcheck', label: 'Network check', run: openReport },
     { id: 'sync', label: 'Copy new games from the NAS now', run: async () => { await api.action('sync'); toast('Sync started — new games appear when it finishes'); } },
     { id: 'update', label: 'Check for updates now', run: async () => { await api.action('update'); toast('Checking for updates in the background'); } },
     { id: 'rescan', label: 'Reload game list', run: async () => { await api.action('rescan'); await refreshGames(); toast(`${S.all.length} games`); } },
+    { id: 'backup', label: 'Back up scores & settings now', run: async () => { await api.action('backup'); toast('Backing up to the NAS…'); } },
+    { id: 'restore', label: 'Restore scores & settings from the NAS', confirm: true,
+      run: async () => {
+        closeAdmin(); toast('Restoring from the NAS backup…');
+        const r = await api.action('restore');
+        if (r && r.ok) { toast('Restored — reloading'); setTimeout(() => location.reload(), 1500); }
+        else toast('Restore failed: ' + ((r && r.message) || 'no answer'));
+      } },
     { id: 'reboot', label: 'Restart', confirm: true, run: () => api.action('reboot') },
     { id: 'poweroff', label: 'Shut down', confirm: true, run: () => api.action('poweroff') },
     { id: 'close', label: 'Close menu', run: closeAdmin },
@@ -585,10 +614,11 @@ async function openAdmin() {
     `Network: ${esc(st.ips.join(', ') || 'not connected')}`,
     `Last NAS sync: ${st.sync ? `${ago(st.sync.finished)} — ${esc(st.sync.message || '')}` : 'never'}`,
     `Updates: ${st.update ? `${esc(st.update.message || '')} (${ago(st.update.checked)})` : 'not checked yet'}`,
+    `Backup: ${st.backup ? (st.backup.ok ? `${ago(st.backup.last)} — ${esc(st.backup.message || '')}` : esc(st.backup.message || '')) : 'not yet (runs after each game)'}`,
   ].join('<br>');
 }
 /* ---------- settings (USB keyboard + mouse on the cabinet) ---------- */
-const PLAIN = ['WIFI_SSID', 'NAS_HOST', 'NAS_SHARE', 'NAS_USER', 'NAS_ROMS', 'NAS_BIOS', 'NAS_SNAPS', 'NAS_MARQUEES', 'NAS_WHEELS', 'STORAGE'];
+const PLAIN = ['WIFI_SSID', 'NAS_HOST', 'NAS_SHARE', 'NAS_USER', 'NAS_ROMS', 'NAS_BIOS', 'NAS_SNAPS', 'NAS_MARQUEES', 'NAS_WHEELS', 'NAS_ARTWORK', 'NAS_BACKUP', 'STORAGE'];
 const SECRET = ['WIFI_PASSWORD', 'NAS_PASSWORD'];
 let setOrig = {};
 async function openSettings() {
@@ -696,7 +726,8 @@ addEventListener('keydown', (e) => {
     if (e.repeat) return;
     const k = (actionFor(e.code) || {}).a;
     if (k === 'back') howtoCancel();
-    else if (k === 'b1' || k === 'start') howtoGo();
+    else if (k === 'b1' || k === 'start') howtoGo(false);
+    else if (k === 'b2' && howto.g.saved) howtoGo(true);
     return;
   }
   if (S.busy) return;

@@ -37,6 +37,9 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import buttonrules  # noqa: E402
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -140,6 +143,7 @@ def parse(listxml):
         }
         drv = el.find('driver')
         m['status'] = drv.attrib.get('status', 'preliminary') if drv is not None else 'preliminary'
+        m['savestate'] = drv is not None and drv.attrib.get('savestate') == 'supported'
         m['unemulated'] = [f.attrib.get('type') for f in el.findall('feature')
                            if f.attrib.get('status') == 'unemulated' or f.attrib.get('overall') == 'unemulated']
         inp = el.find('input')
@@ -280,10 +284,42 @@ def main():
             for n in names:
                 best[n] = int(m.group(1))
 
-    try:
-        labels = json.load(open(os.path.join(DATA, 'button-labels.json')))
-    except FileNotFoundError:
-        labels = {}
+    def data(name, default):
+        try:
+            return json.load(open(os.path.join(DATA, name)))
+        except FileNotFoundError:
+            return default
+    labels = data('button-labels.json', {})            # MAME's own names + controls.dat
+    hist_labels = data('button-labels-history.json', {})  # Arcade-History (order not always MAME's)
+    series = [(re.compile(r['match']), r['labels']) for r in data('button-labels-series.json', {}).get('rules', [])]
+    ports = data('button-ports.json', {})
+
+    def buttons_for(g, parent):
+        """(labels, buttons actually used, button order, ports) for one game."""
+        n = g['buttons']
+        neogeo = 'neogeo' in bios_chain(machines, g['name'])
+        L = labels.get(g['name']) or labels.get(parent)
+        uses = n
+        if not L or not any(L):
+            h = hist_labels.get(g['name']) or hist_labels.get(parent)
+            if h and n == 1:
+                L = h[:1]
+            elif h and neogeo and len(h) <= 4:
+                L, uses = h, len(h)   # Neo Geo: [A]-[D] are buttons 1-4
+            elif neogeo:
+                title = clean_title(g['desc'])
+                L = next((lab for rx, lab in series if rx.search(title)), None)
+        L = list(L or [])[:n]
+        perm = buttonrules.order(L) if L else None
+        if perm:
+            pp = ports.get(g['name']) or ports.get(parent)
+            if not pp:
+                perm = None   # can't re-order without the game's port details
+        out = {'labels': [L[i] for i in perm] if perm else L, 'uses': uses}
+        if perm:
+            out['order'] = perm
+            out['ports'] = pp
+        return out
 
     machines = parse(args.listxml)
     groups = collections.defaultdict(list)
@@ -327,7 +363,8 @@ def main():
             'controlsText': controls_text(g),
             'status': g['status'],
             'rating': best.get(g['name'], best.get(parent)),
-            'labels': (labels.get(g['name']) or labels.get(parent) or [])[:g['buttons']],
+            **buttons_for(g, parent),
+            'savestate': g['savestate'],
             'media': [g['name']] + ([parent] if parent != g['name'] else []) + others,
             'hiddenVariants': len(members) - 1,
             'versionLabel': version_label(g['desc']),

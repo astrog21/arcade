@@ -106,10 +106,10 @@ def main():
             ok, err = mount_nas(c, detail=True)
             say(ok, f'Open share //{host}/{share}', err)
             if ok:
-                for key in ('NAS_ROMS', 'NAS_BIOS', 'NAS_SNAPS', 'NAS_MARQUEES', 'NAS_WHEELS'):
+                for key in ('NAS_ROMS', 'NAS_BIOS', 'NAS_SNAPS', 'NAS_MARQUEES', 'NAS_WHEELS', 'NAS_ARTWORK'):
                     p = nas_path(c, key)
                     n = len(os.listdir(p)) if p and os.path.isdir(p) else 0
-                    say(n > 0, f'{key}', f"{c.get(key)} — {n} files" if n else f"{c.get(key)} — folder not found in the share")
+                    say(n > 0, f'{key}', f"{c.get(key) or NAS_DEFAULTS.get(key, '')} — {n} files" if n else f"{c.get(key) or NAS_DEFAULTS.get(key, '')} — folder not found in the share")
 
     # Recent sync / update results
     for name, path in (('Last NAS sync', os.path.join(STATE, 'sync-status.json')),

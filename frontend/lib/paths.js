@@ -15,6 +15,7 @@ module.exports = {
     snap: path.join(DATA, 'media', 'snap'),
     marquee: path.join(DATA, 'media', 'marquee'),
     wheel: path.join(DATA, 'media', 'wheel'),
+    artwork: path.join(DATA, 'media', 'artwork'),
   },
   state: path.join(DATA, 'state'),
   cache: path.join(DATA, 'cache'),

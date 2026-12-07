@@ -1,0 +1,17 @@
+[Unit]
+Description=Arcade: back up scores and settings to the NAS when switching off
+# Started at boot and does nothing until it is stopped at shutdown. Being
+# ordered after the network means it stops (and backs up) before the network
+# goes down.
+After=network-online.target NetworkManager.service arcade-config.service config.mount efi.mount
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/local/sbin/arcade-backup
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

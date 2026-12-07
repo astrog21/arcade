@@ -130,6 +130,8 @@ ipcMain.handle('action', async (_e, name) => {
   if (name === 'poweroff') return system.power('off');
   if (name === 'sync') return system.syncNow();
   if (name === 'update') return system.updateNow();
+  if (name === 'backup') return system.backupNow();
+  if (name === 'restore') { const r = await system.restoreBackup(); library.load(); return r; }
   if (name === 'rescan') return library.load();
   if (name === 'sinks') return system.sinks();
   if (name === 'netcheck') return system.netcheck();
@@ -142,13 +144,18 @@ ipcMain.handle('action', async (_e, name) => {
   }
   return null;
 });
-ipcMain.handle('play', (_e, id) => {
+ipcMain.handle('play', (_e, id, how = {}) => {
+  const s = system.settings();
+  const g = library.get(id) || {};
+  const opts = { levelling: s.levelling, bezels: s.bezels, crt: s.crt, savestate: !!g.savestate, fresh: !!how.fresh };
   const ok = mame.launch(id, (res) => {
     if (res.seconds > 20) library.recordPlay(id, res.seconds);
+    // Scores, settings and the saved place only exist here: copy them to the NAS.
+    if (!DEV && res.seconds > 20) system.backupNow();
     if (!DEV) win.setBounds(mainBounds());
     win.show(); win.focus();
     win.webContents.send('game-ended', { id, ok: !res.code || res.seconds > 20, error: res.error });
-  });
+  }, opts);
   if (ok) { activity('playing'); setTimeout(() => { if (mame.running()) win.hide(); }, 600); }
   return ok;
 });

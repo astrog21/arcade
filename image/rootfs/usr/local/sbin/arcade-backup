@@ -1,0 +1,151 @@
+#!/usr/bin/python3
+"""Keep a copy of what only exists on this cabinet on the NAS: high scores,
+game settings, saved places in games, favourites, play counts, controls and
+front-end settings. Passwords are never copied.
+
+    arcade-backup            copy to the NAS (after each game and at shutdown)
+    arcade-backup restore    copy back from the NAS (menu, or a fresh install)
+    arcade-backup auto       restore only if this cabinet has nothing of its own yet
+
+The cabinet is mostly switched off between parties, so there is no timer:
+the front end starts a backup when a game ends, and arcade-backup-shutdown
+runs one as the cabinet shuts down.
+
+Where: NAS_BACKUP in arcade.conf (default arcade/backup), in a folder named
+after this cabinet. The NAS user needs write access to that folder.
+"""
+import os
+import socket
+import sys
+
+sys.path.insert(0, '/usr/local/lib/arcade')
+from arcadelib import *  # noqa
+
+STATUS = os.path.join(STATE, 'backup-status.json')
+MAME = os.path.join(DATA, 'mame')
+# (local folder, name in the backup)
+ITEMS = [
+    (os.path.join(MAME, 'hiscore'), 'mame/hiscore'),
+    (os.path.join(MAME, 'nvram'), 'mame/nvram'),
+    (os.path.join(MAME, 'cfg'), 'mame/cfg'),
+    (os.path.join(MAME, 'sta'), 'mame/sta'),
+]
+STATE_FILES = ['favourites.json', 'plays.json', 'controls.json', 'settings.json']
+
+
+def status(ok, message, **extra):
+    s = read_json(STATUS, {}) or {}
+    s.update(extra, ok=ok, message=message, checked=now_iso())
+    if ok:
+        s['last'] = now_iso()
+    write_json(STATUS, s)
+    log('arcade-backup:', message)
+
+
+def target(c):
+    ok, why = mount_nas(c, detail=True, writable=True)
+    if not ok:
+        return None, f'NAS: {why}'
+    rel = (c.get('NAS_BACKUP') or 'arcade/backup').strip().strip('/\\').replace('\\', '/')
+    name = (c.get('CABINET_NAME') or socket.gethostname() or 'cabinet').strip()
+    dest = os.path.join(NAS_RW_MOUNT, rel, name)
+    try:
+        os.makedirs(dest, exist_ok=True)
+        probe = os.path.join(dest, '.write-test')
+        with open(probe, 'w') as f:
+            f.write('ok')
+        os.remove(probe)
+    except OSError as e:
+        return None, (f"can't write to {rel} on the NAS ({e.strerror}). "
+                      'Give the NAS user write access to that folder.')
+    return dest, ''
+
+
+def rsync(src, dst):
+    os.makedirs(dst, exist_ok=True)
+    # -rt and no ownership/permissions: the NAS is SMB. No --delete, so a
+    # damaged cabinet can never empty the backup.
+    return run(['nice', '-n', '10', 'rsync', '-rt', '--modify-window=2', src.rstrip('/') + '/', dst.rstrip('/') + '/'])
+
+
+def backup(c):
+    dest, why = target(c)
+    if not dest:
+        return status(False, f'Backup failed: {why}')
+    errs = []
+    for local, name in ITEMS:
+        if os.path.isdir(local):
+            r = rsync(local, os.path.join(dest, name))
+            if r.returncode:
+                errs.append(f'{name}: {r.stderr.strip()[:120]}')
+    os.makedirs(os.path.join(dest, 'state'), exist_ok=True)
+    for f in STATE_FILES:
+        p = os.path.join(STATE, f)
+        if os.path.exists(p):
+            r = run(['cp', '-p', p, os.path.join(dest, 'state', f)])
+            if r.returncode:
+                errs.append(f'{f}: {r.stderr.strip()[:120]}')
+    try:
+        ver = current_version()
+    except OSError:
+        ver = ''
+    write_json(os.path.join(dest, 'backup-info.json'), {'at': now_iso(), 'version': ver})
+    if errs:
+        return status(False, 'Backup partly failed: ' + '; '.join(errs)[:300])
+    status(True, 'Backed up to the NAS')
+
+
+def has_own_data():
+    """True once this cabinet has scores, favourites or plays of its own."""
+    for d in (os.path.join(MAME, 'hiscore'), os.path.join(MAME, 'nvram')):
+        if os.path.isdir(d) and any(os.scandir(d)):
+            return True
+    return any(read_json(os.path.join(STATE, f), None) for f in ('favourites.json', 'plays.json'))
+
+
+def restore(c, only_if_new=False):
+    done_flag = os.path.join(STATE, '.restore-checked')
+    if only_if_new and (os.path.exists(done_flag) or has_own_data()):
+        return
+    ok, why = mount_nas(c, detail=True)
+    if not ok:
+        return status(False, f'Restore: NAS: {why}')
+    rel = (c.get('NAS_BACKUP') or 'arcade/backup').strip().strip('/\\').replace('\\', '/')
+    root = os.path.join(NAS_MOUNT, rel)
+    name = (c.get('CABINET_NAME') or socket.gethostname() or 'cabinet').strip()
+    src = os.path.join(root, name)
+    if not os.path.isdir(src):
+        # A fresh install may have a new name: use the only backup there is.
+        others = [d for d in (os.listdir(root) if os.path.isdir(root) else []) if os.path.isdir(os.path.join(root, d))]
+        src = os.path.join(root, others[0]) if len(others) == 1 else None
+    if not src:
+        open(done_flag, 'w').close()
+        return status(False, 'No backup on the NAS yet') if not only_if_new else None
+    for local, name in ITEMS:
+        if os.path.isdir(os.path.join(src, name)):
+            rsync(os.path.join(src, name), local)
+            run(['chown', '-R', 'arcade:arcade', local])
+    for f in STATE_FILES:
+        p = os.path.join(src, 'state', f)
+        if os.path.exists(p):
+            run(['cp', p, os.path.join(STATE, f)])
+            run(['chown', 'arcade:arcade', os.path.join(STATE, f)])
+    open(done_flag, 'w').close()
+    status(True, 'Restored scores and settings from the NAS backup', restored=now_iso())
+
+
+def main():
+    c = config()
+    cmd = sys.argv[1] if len(sys.argv) > 1 else 'backup'
+    if cmd == 'restore':
+        restore(c)
+    elif cmd == 'auto':
+        restore(c, only_if_new=True)
+    else:
+        backup(c)
+    # Leave the read-write mount up only as long as needed.
+    run(['umount', NAS_RW_MOUNT])
+
+
+if __name__ == '__main__':
+    main()

@@ -105,6 +105,7 @@ def version_key(v):
 
 
 NAS_MOUNT = os.path.join(RUN, 'nas')
+NAS_RW_MOUNT = os.path.join(RUN, 'nas-rw')
 
 
 MOUNT_ERRORS = {
@@ -119,16 +120,18 @@ MOUNT_ERRORS = {
 last_mount_error = ''
 
 
-def mount_nas(c, detail=False):
-    """Mount the NAS share read-only at /run/arcade/nas. Returns True on success
-    (or (ok, reason) with detail=True)."""
+def mount_nas(c, detail=False, writable=False):
+    """Mount the NAS share read-only at /run/arcade/nas (or, with writable,
+    read-write at /run/arcade/nas-rw, used only for backups). Returns True on
+    success (or (ok, reason) with detail=True)."""
     global last_mount_error
-    if os.path.ismount(NAS_MOUNT):
+    target = NAS_RW_MOUNT if writable else NAS_MOUNT
+    if os.path.ismount(target):
         return (True, '') if detail else True
     if not (c.get('NAS_HOST') and c.get('NAS_SHARE')):
         last_mount_error = 'NAS_HOST / NAS_SHARE not filled in'
         return (False, last_mount_error) if detail else False
-    os.makedirs(NAS_MOUNT, exist_ok=True)
+    os.makedirs(target, exist_ok=True)
     cred = os.path.join(RUN, 'nas.cred')
     with open(os.open(cred, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
         f.write(f"username={c.get('NAS_USER') or 'guest'}\npassword={c.get('NAS_PASSWORD', '')}\n")
@@ -137,8 +140,9 @@ def mount_nas(c, detail=False):
     src = f"//{host}/{share}"
     last = ''
     for vers in ('3.0', '2.1', '2.0'):
-        r = run(['mount', '-t', 'cifs', src, NAS_MOUNT, '-o',
-                 f'ro,credentials={cred},vers={vers},iocharset=utf8,uid=0,gid=0,file_mode=0444,dir_mode=0555,nobrl,cache=loose'])
+        mode = 'rw,file_mode=0644,dir_mode=0755' if writable else 'ro,file_mode=0444,dir_mode=0555,cache=loose'
+        r = run(['mount', '-t', 'cifs', src, target, '-o',
+                 f'{mode},credentials={cred},vers={vers},iocharset=utf8,uid=0,gid=0,nobrl'])
         if r.returncode == 0:
             last_mount_error = ''
             return (True, '') if detail else True
@@ -151,6 +155,11 @@ def mount_nas(c, detail=False):
     return (False, last_mount_error) if detail else False
 
 
+# Folders added after the first release: cabinets set up earlier have no line
+# for them in arcade.conf, so they fall back to these.
+NAS_DEFAULTS = {'NAS_ARTWORK': 'LaunchBox/Emulators/MAME 0.237/artwork', 'NAS_BACKUP': 'arcade/backup'}
+
+
 def nas_path(c, key):
-    rel = (c.get(key) or '').strip().strip('/\\').replace('\\', '/')
+    rel = (c.get(key) or NAS_DEFAULTS.get(key, '')).strip().strip('/\\').replace('\\', '/')
     return os.path.join(NAS_MOUNT, rel) if rel else None

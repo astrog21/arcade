@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('arcade', {
   init: () => ipcRenderer.invoke('init'),
   games: () => ipcRenderer.invoke('games'),
   toggleFavourite: (id) => ipcRenderer.invoke('favourite', id),
-  play: (id) => ipcRenderer.invoke('play', id),
+  play: (id, how) => ipcRenderer.invoke('play', id, how),
   saveControls: (mapping) => ipcRenderer.invoke('controls:save', mapping),
   settings: (patch) => ipcRenderer.invoke('settings', patch),
   volume: (pct) => ipcRenderer.invoke('volume', pct),

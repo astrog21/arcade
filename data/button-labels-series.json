@@ -1,0 +1,12 @@
+{
+  "_about": "Neo Geo series layouts, by title. Neo Geo buttons A-D are MAME buttons 1-4. Sources: Arcade-History KOF '94 entry and SNK's KOF 2002 site (KOF); Dream Cancel wiki and GiantBomb (Last Blade); Real Bout Fatal Fury 2 move-list FAQ (Real Bout); SNK Samurai Shodown official site (SS 1993) and Wikipedia's Samurai Shodown III article (layout from III on); rec0ded88 / Garou wiki (Garou); StrategyWiki SVC Chaos (A/B light, C/D hard).",
+  "rules": [
+    {"match": "^The King of Fighters", "labels": ["Light Punch", "Light Kick", "Strong Punch", "Strong Kick"]},
+    {"match": "^Garou", "labels": ["Light Punch", "Light Kick", "Strong Punch", "Strong Kick"]},
+    {"match": "^SNK vs\\\\. Capcom", "labels": ["Light Punch", "Light Kick", "Hard Punch", "Hard Kick"]},
+    {"match": "^The Last Blade", "labels": ["Weak Slash", "Strong Slash", "Kick", "Repel"]},
+    {"match": "^Real Bout Fatal Fury", "labels": ["Punch", "Kick", "Strong Attack", "Line Move"]},
+    {"match": "^Samurai Shodown$", "labels": ["Light Slash", "Medium Slash", "Light Kick", "Medium Kick"]},
+    {"match": "^Samurai Shodown (III|IV|V)", "labels": ["Weak Slash", "Medium Slash", "Strong Slash", "Kick"]}
+  ]
+}

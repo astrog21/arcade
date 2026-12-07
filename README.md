@@ -43,6 +43,27 @@ controls before playing sets 3, 5 or 8 seconds, or off). Button names come
 from MAME and controls.dat; games that don't name their buttons show them
 by number.
 
+**Continue where you left off.** Leaving a game (Back) keeps your place in
+it. Next time you start that game, the How to play screen offers Button 2 to
+continue or Button 1 for a new game, and **Continue playing** (first row of
+collections) lists every game with a saved place. Most games support this
+(1,583 of 1,962); for the others Start just starts.
+
+**Consistent buttons.** Button 1 is the main action and Button 2 is jump in
+every game whose button names say so: 17 games that put them elsewhere (TMNT,
+Athena, Double Dribble…) are re-ordered for this cabinet only, and their How
+to play screen shows the new order.
+
+**Picture and sound** (Menu): artwork around games (bezels, from the NAS, on
+by default), picture style Sharp or CRT, and *Even out game volume* (MAME's
+compressor: loud games come down, quiet ones up a little; on by default).
+
+**Backups.** After every game and when the cabinet shuts down, high scores,
+game settings, saved places, favourites, play counts and controls are copied
+to `arcade/backup` on the NAS (never passwords). The NAS user needs write
+access to that folder. A freshly installed cabinet restores them by itself;
+Menu › Restore does it on demand.
+
 After a few idle minutes it runs attract mode (random video snaps). Sound
 plays for the first 30 seconds, then goes quiet until someone plays.
 
@@ -66,7 +87,7 @@ from the menu.
 |---|---|
 | `frontend/` | the front end (Electron; plain HTML/CSS/JS, no framework) |
 | `tools/build-gamedb.py` | turns MAME's database into the curated game list |
-| `data/` | catver.ini, mature.ini, bestgames.ini (progettoSNAPS); button-labels.json (from [MAMEMapper](https://github.com/TVsIan/MAMEMapper), GPL-3.0: MAME port names + controls.dat) |
+| `data/` | catver.ini, mature.ini, bestgames.ini (progettoSNAPS); button names: `button-labels.json` (from [MAMEMapper](https://github.com/TVsIan/MAMEMapper), GPL-3.0: MAME's own port names + controls.dat), `button-labels-history.json` (Arcade-History's history.dat, used only where button order is certain: one-button and Neo Geo games), `button-labels-series.json` (Neo Geo series layouts, sources inside), `button-ports.json` (port details for re-ordered games) |
 | `image/` | the operating system: package list, system files, build scripts |
 | `keys/update-signing.pub` | public key the cabinet uses to check updates |
 | `.github/workflows/` | **Build MAME** and **Release** pipelines |

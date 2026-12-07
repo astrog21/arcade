@@ -13,6 +13,9 @@ const SETTINGS_DEFAULTS = {
   attractSoundSeconds: 30, // attract mode goes silent after this
   attractSwapSeconds: 20,  // a different game every N seconds
   controlsCardSeconds: 5,  // how long the controls screen shows before a game (0 = off)
+  levelling: true,         // even out loudness between games (MAME's compressor)
+  bezels: true,            // artwork around the game picture, where there is some
+  crt: false,              // CRT-style picture (MAME's bgfx crt-geom)
 };
 
 const SETTINGS = () => path.join(paths.state, 'settings.json');
@@ -77,6 +80,11 @@ function settingsHelper(cmd, input) {
 }
 const syncNow = () => run('sudo', ['-n', '/usr/bin/systemctl', 'start', '--no-block', 'arcade-sync.service']);
 const updateNow = () => run('sudo', ['-n', '/usr/bin/systemctl', 'start', '--no-block', 'arcade-update.service']);
+const backupNow = () => run('sudo', ['-n', '/usr/bin/systemctl', 'start', '--no-block', 'arcade-backup.service']);
+const restoreBackup = () => new Promise((resolve) => {
+  execFile('sudo', ['-n', '/usr/local/sbin/arcade-backup', 'restore'], { timeout: 300000 }, () =>
+    resolve(store.read(path.join(paths.state, 'backup-status.json'), null)));
+});
 
 async function installTargets() {
   const out = await run('sudo', ['-n', '/usr/local/sbin/arcade-install', '--list']);
@@ -112,8 +120,9 @@ function status(library) {
     games: library.summary(),
     sync: store.read(paths.syncStatus, null),
     update: store.read(paths.updateStatus, null),
+    backup: store.read(path.join(paths.state, 'backup-status.json'), null),
     uptimeHours: Math.round(os.uptime() / 360) / 10,
   };
 }
 
-module.exports = { settingsHelper, netcheck, sinks, setSink, installTargets, installTo, settings, saveSettings, getVolume, setVolume, power, syncNow, updateNow, status };
+module.exports = { settingsHelper, netcheck, sinks, setSink, installTargets, installTo, settings, saveSettings, getVolume, setVolume, power, syncNow, updateNow, backupNow, restoreBackup, status };

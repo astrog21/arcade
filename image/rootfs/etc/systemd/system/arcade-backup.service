@@ -1,0 +1,10 @@
+[Unit]
+Description=Arcade: back up scores and settings to the NAS
+After=network-online.target arcade-config.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/arcade-backup
+Nice=10
+TimeoutStartSec=10min

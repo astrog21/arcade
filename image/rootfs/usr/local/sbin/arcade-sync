@@ -64,6 +64,9 @@ def main():
              '/usr/bin/systemctl', 'start', 'arcade-sync.service'])
         run(['/usr/local/sbin/arcade-netcheck'])
         return 1
+    # A freshly installed cabinet picks up scores and settings from the NAS
+    # backup, once (see arcade-backup).
+    run(['/usr/local/sbin/arcade-backup', 'auto'])
     db = read_json(GAMEDB, {'games': []})
     games = db['games']
     mode = (c.get('STORAGE') or 'sync').lower()
@@ -75,6 +78,7 @@ def main():
         bind(nas_path(c, 'NAS_SNAPS'), os.path.join(DATA, 'media/snap'))
         bind(nas_path(c, 'NAS_MARQUEES'), os.path.join(DATA, 'media/marquee'))
         bind(nas_path(c, 'NAS_WHEELS'), os.path.join(DATA, 'media/wheel'))
+        bind(nas_path(c, 'NAS_ARTWORK'), os.path.join(DATA, 'media/artwork'))
         status(True, 'Playing straight from the NAS (stream mode)', mode='stream')
     else:
         zips = {g['zip'] + '.zip' for g in games} | {b + '.zip' for g in games for b in g.get('bios', [])}
@@ -90,6 +94,8 @@ def main():
         n3, _ = rsync_list(nas_path(c, 'NAS_SNAPS'), os.path.join(DATA, 'media/snap'), {k + '.mp4' for k in keys}); total += n3
         n4, _ = rsync_list(nas_path(c, 'NAS_MARQUEES'), os.path.join(DATA, 'media/marquee'), {k + '.png' for k in keys}); total += n4
         n5, _ = rsync_list(nas_path(c, 'NAS_WHEELS'), os.path.join(DATA, 'media/wheel'), {k + '.png' for k in keys}); total += n5
+        # Bezels: one folder per game (MAME falls back to the parent's).
+        n6, _ = rsync_list(nas_path(c, 'NAS_ARTWORK'), os.path.join(DATA, 'media/artwork'), keys); total += n6
         have = len([z for z in zips if os.path.exists(os.path.join(DATA, 'roms', z))])
         errs = '; '.join(e for e in (e1, e2) if e)
         status(not errs, f'{total} new file(s) copied · {have} game zips on the cabinet' + (f' · {errs[:200]}' if errs else ''),

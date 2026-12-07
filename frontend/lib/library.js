@@ -63,9 +63,23 @@ function summary() {
   };
 }
 
+// Games with a saved place (MAME's -autosave state), newest first.
+function savedPlaces() {
+  const out = {};
+  const dir = path.join(paths.mameData, 'sta');
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return out; }
+  for (const n of names) {
+    try { out[n] = fs.statSync(path.join(dir, n, 'auto.sta')).mtime.toISOString(); } catch {}
+  }
+  return out;
+}
+
 function list() {
+  const saved = savedPlaces();
   return games.map((g) => ({
     ...g,
+    saved: g.savestate ? saved[g.id] || null : null,
     favourite: favourites.has(g.id),
     plays: (plays[g.id] || {}).count || 0,
     lastPlayed: (plays[g.id] || {}).last || null,

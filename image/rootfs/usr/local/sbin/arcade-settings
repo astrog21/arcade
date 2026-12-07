@@ -20,7 +20,7 @@ sys.path.insert(0, '/usr/local/lib/arcade')
 from arcadelib import *  # noqa
 
 EDITABLE = ['WIFI_SSID', 'WIFI_PASSWORD', 'NAS_HOST', 'NAS_SHARE', 'NAS_USER', 'NAS_PASSWORD',
-            'NAS_ROMS', 'NAS_BIOS', 'NAS_SNAPS', 'NAS_MARQUEES', 'NAS_WHEELS', 'STORAGE']
+            'NAS_ROMS', 'NAS_BIOS', 'NAS_SNAPS', 'NAS_MARQUEES', 'NAS_WHEELS', 'NAS_ARTWORK', 'NAS_BACKUP', 'STORAGE']
 
 
 def conf_path():
@@ -34,7 +34,7 @@ def get():
         if k in SECRET_KEYS:
             out[k] = {'set': bool(c.get(k))}
         else:
-            out[k] = c.get(k, '')
+            out[k] = c.get(k, '') or NAS_DEFAULTS.get(k, '')
     r = run(['nmcli', '-t', '-f', 'ACTIVE,SSID,SIGNAL', 'dev', 'wifi'])
     active = next((l.split(':') for l in r.stdout.splitlines() if l.startswith('yes:')), None)
     out['_wifi'] = {'connected': active[1] if active else '', 'signal': active[2] if active else ''}

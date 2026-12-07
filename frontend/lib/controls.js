@@ -90,9 +90,39 @@ function mameDefaultCfg(m) {
 ${ports.join('\n')}
     </input>
   </system>
+${perGame(m).join('\n')}
 </mameconfig>
 `;
 }
+
+// Consistent buttons: for games whose buttons are re-ordered (main action on
+// button 1, jump on button 2; see tools/buttonrules.py), each physical button
+// presses the game button the game list says. MAME matches a port by tag,
+// mask and default value; the default depends on whether the input is active
+// high or low, so both forms are written and MAME applies the one that fits.
+function perGame(m) {
+  let games = [];
+  try { games = JSON.parse(fs.readFileSync(paths.gamedb, 'utf8')).games || []; } catch { return []; }
+  const out = [];
+  for (const g of games) {
+    if (!g.order || !g.ports) continue;
+    const ports = [];
+    for (const [p, n] of [['p1', 1], ['p2', 2]]) {
+      g.order.forEach((gameBtn, phys) => {
+        const port = g.ports[`P${n}_BUTTON${gameBtn + 1}`];
+        const s = seq(m[p]['b' + (phys + 1)]);
+        if (!port || !s) return;
+        const [tag, mask] = port;
+        for (const def of [0, mask]) {
+          ports.push(`      <port tag="${xesc(tag)}" type="P${n}_BUTTON${gameBtn + 1}" mask="${mask}" defvalue="${def}">\n        <newseq type="standard">${s}</newseq>\n      </port>`);
+        }
+      });
+    }
+    if (ports.length) out.push(`  <system name="${xesc(g.id)}">\n    <input>\n${ports.join('\n')}\n    </input>\n  </system>`);
+  }
+  return out;
+}
+const xesc = (x) => String(x).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 function writeMameDefaults(m) {
   const dir = path.join(paths.mameData, 'ctrlr');
