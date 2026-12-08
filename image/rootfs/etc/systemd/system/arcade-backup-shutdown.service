@@ -11,7 +11,7 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/true
 ExecStop=/usr/local/sbin/arcade-backup
-TimeoutStopSec=90
+TimeoutStopSec=30
 
 [Install]
 WantedBy=multi-user.target

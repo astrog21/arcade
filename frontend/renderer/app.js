@@ -636,8 +636,8 @@ async function openAdmin() {
         if (r && r.ok) { toast('Restored — reloading'); setTimeout(() => location.reload(), 1500); }
         else toast('Restore failed: ' + ((r && r.message) || 'no answer'));
       } },
-    { id: 'reboot', label: 'Restart', confirm: true, run: () => api.action('reboot') },
-    { id: 'poweroff', label: 'Shut down', confirm: true, run: () => api.action('poweroff') },
+    { id: 'reboot', label: 'Restart', confirm: true, run: () => powerScreen('Restarting…', 'reboot') },
+    { id: 'poweroff', label: 'Shut down', confirm: true, run: () => powerScreen('Shutting down…', 'poweroff') },
     { id: 'close', label: 'Close menu', run: closeAdmin },
   ];
   adminIdx = 0; confirmAt = null;
@@ -648,7 +648,11 @@ async function openAdmin() {
   api.action('install-targets').then((t) => {
     if (!t || !t.bootIsUsb || !t.targets.length || !$('admin').classList.contains('active')) return;
     const d = t.targets[0];
-    adminItems.splice(adminItems.length - 3, 0, {
+    // Keep the highlight (and any "press again") on the same item.
+    const at = adminItems.length - 3;
+    if (adminIdx >= at) adminIdx++;
+    if (confirmAt != null && confirmAt >= at) confirmAt++;
+    adminItems.splice(at, 0, {
       id: 'install', label: `Install onto ${d.model} (${d.sizeGB} GB) — erases it`, confirm: true, twice: true,
       run: async () => {
         closeAdmin();
@@ -738,6 +742,15 @@ function drawAdmin() {
   $('adminItems').innerHTML = adminItems.map((it, i) =>
     `<div class="ai${i === adminIdx ? ' on' : ''}"><span>${esc(confirmAt === i ? (it.twice && confirmCount < 1 ? 'This erases that drive (Windows too). Press again…' : `Press again to ${it.label.split(' — ')[0].toLowerCase()}`) : it.label)}</span><span class="val">${it.val ? esc(it.val()) : (it.adjust ? '' : '›')}</span></div>`).join('');
 }
+// Restart / shut down: say so on screen straight away.
+function powerScreen(text, what) {
+  closeAdmin();
+  $('launchTitle').textContent = text;
+  $('launching').querySelector('.launch-sub').textContent = (what === 'reboot' ? 'Saving scores to the NAS, then starting again.' : 'Saving scores to the NAS, then switching off.');
+  $('launching').classList.add('active');
+  S.busy = true;
+  return api.action(what);
+}
 function closeAdmin() {
   $('admin').classList.remove('active'); confirmAt = null;
   if (S.screen === 'browser' && !S.busy && $('snap').src) $('snap').play().catch(() => {});
@@ -753,7 +766,8 @@ async function adminKey(a) {
   if (a === 'up' || a === 'down') { adminIdx = (adminIdx + (a === 'up' ? -1 : 1) + adminItems.length) % adminItems.length; confirmAt = null; }
   else if ((a === 'left' || a === 'right') && !it.adjust) { const j = adminIdx + (a === 'left' ? -half : half); if (j >= 0 && j < adminItems.length) adminIdx = j; confirmAt = null; }
   else if ((a === 'left' || a === 'right') && it.adjust) it.adjust(a === 'left' ? -1 : 1);
-  else if (a === 'b1' || a === 'start') {
+  else if (a === 'b1' || a === 'start' || (confirmAt === adminIdx && ['b2', 'b3', 'b4'].includes(a))) {
+    // Confirming accepts Start or any button, so one worn switch can't stop it.
     if (it.confirm && confirmAt !== adminIdx) { confirmAt = adminIdx; confirmCount = 0; }
     else if (it.twice && confirmCount < 1) confirmCount++;
     else if (it.run) return it.run();
