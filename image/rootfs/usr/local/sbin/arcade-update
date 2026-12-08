@@ -155,6 +155,7 @@ def install(src):
     if free < need * 1.2:
         status(f'Not enough space for update {v}')
         return None
+    status(f'Downloading update {v} from {src.name}… ({need // 1048576:,} MB)', downloading=v)
     for name, meta in man['files'].items():
         dest = os.path.join(work, name)
         src.fetch(name, dest)
@@ -173,7 +174,7 @@ def install(src):
     os.sync()
     shutil.rmtree(work, ignore_errors=True)
     prune({cur, v})
-    status(f'Update {v} installed — starts next time the cabinet restarts', pending=v)
+    status(f'Update {v} installed — starts next time the cabinet restarts', pending=v, downloading=None)
     return v
 
 
@@ -208,6 +209,13 @@ def main():
     if not reached:
         why = '; '.join(s.error for s in sources if s.error) or 'no update files in the NAS updates folder'
         status(f'No update found ({why})')
+    else:
+        # One source answered but another couldn't be reached: say so, so a
+        # GitHub problem isn't hidden behind "Up to date" from the NAS.
+        st = read_json(STATUS, {}) or {}
+        missed = '; '.join(s.error for s in sources if s.error)
+        if missed and str(st.get('message', '')).startswith('Up to date'):
+            status(f"{st['message']} · couldn't check {missed}")
     maybe_restart(c)
 
 
