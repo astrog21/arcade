@@ -404,6 +404,55 @@ function colKey(a) {
 }
 function openChosenCollection() { show('browser'); setCollection(colRows[colR].items[colC].id, (S.view[S.idx] || {}).id); }
 
+/* ---------- button test: find a worn switch or loose wire ---------- */
+// Each control lights while held, with how long the encoder reported it.
+// Two presses a few milliseconds apart = the switch is bouncing; a tap that
+// never lights = the press isn't reaching the encoder (switch or wiring).
+let bt = null;
+function openButtonTest() {
+  closeAdmin();
+  bt = { downAt: {}, upAt: {}, counts: {}, log: [], exitT: null };
+  drawPlayers($('btPanel'));
+  $('btLog').innerHTML = '<div class="bt-empty">Press any control.</div>';
+  show('btest');
+}
+function btName(act, code) {
+  if (!act) return `Unmapped key ${code}`;
+  if (act.p === 'sys') return { back: 'Back', pause: 'Pause', flipL: 'Left flipper', flipR: 'Right flipper' }[act.a];
+  if (act.a === 'start' || act.a === 'coin') return `P${act.p[1]} ${act.a === 'start' ? 'Start' : 'Coin'}`;
+  return `P${act.p[1]} ${/^b\d$/.test(act.a) ? 'button ' + act.a[1] : 'joystick ' + act.a}`;
+}
+function btLine(html, cls) {
+  bt.log.unshift(`<div class="${cls || ''}">${html}</div>`);
+  bt.log = bt.log.slice(0, 9);
+  $('btLog').innerHTML = bt.log.join('');
+}
+function btKey(e, isDown) {
+  const t = performance.now();
+  const act = actionFor(e.code);
+  const key = act ? `${act.p}.${act.a}` : e.code;
+  const el = document.querySelector(`#btPanel [data-k="${key}"]`);
+  if (isDown) {
+    if (e.repeat) return;
+    const gap = bt.upAt[key] != null ? t - bt.upAt[key] : Infinity;
+    bt.downAt[key] = t;
+    bt.counts[key] = (bt.counts[key] || 0) + 1;
+    if (el) el.classList.add('done', 'now');
+    if (gap < 40) btLine(`<b>${esc(btName(act, e.code))}</b> bounced — pressed again ${Math.round(gap)} ms after letting go`, 'bad');
+    // Leave: hold Pause for 2 seconds (or Esc / F10 on a keyboard).
+    if ((act && act.a === 'pause') || e.code === 'F10') { clearTimeout(bt.exitT); bt.exitT = setTimeout(closeButtonTest, 2000); }
+    if (e.code === 'Escape' && !(act && act.a === 'back')) closeButtonTest();
+  } else {
+    if (el) el.classList.remove('now');
+    if ((act && act.a === 'pause') || e.code === 'F10') clearTimeout(bt.exitT);
+    if (bt.downAt[key] == null) return;
+    const held = t - bt.downAt[key];
+    bt.upAt[key] = t;
+    btLine(`<b>${esc(btName(act, e.code))}</b> · held ${Math.round(held)} ms · ${bt.counts[key]} press${bt.counts[key] === 1 ? '' : 'es'}`, held < 15 ? 'bad' : '');
+  }
+}
+function closeButtonTest() { clearTimeout(bt && bt.exitT); bt = null; show('browser'); }
+
 /* ---------- screens ---------- */
 function show(name) {
   api.activity(name);
@@ -470,11 +519,11 @@ function stepName(p, c) {
   return `Player ${p[1]} ${p === 'p1' ? '(blue)' : '(red)'} · ${LABEL[c]}`;
 }
 // The panel drawn the way it's built: yellow row on top, flippers on the sides.
-function drawPlayers() {
+function drawPlayers(target) {
   const stick = (p) => `<div class="stick ${p}">${['up', 'down', 'left', 'right'].map((c) => `<i data-k="${p}.${c}" data-c="${c}">${{ up: '▲', down: '▼', left: '◀', right: '▶' }[c]}</i>`).join('')}</div>`;
   const btns = (p) => `<div class="brow">${[1, 2, 3, 4].map((b) => `<div class="btn ${p}" data-k="${p}.b${b}">${b}</div>`).join('')}</div>`;
   const y = (k, t) => `<div class="yb-wrap"><div class="ybtn" data-k="${k}"></div><span>${t}</span></div>`;
-  $('panel').innerHTML = `
+  (target || $('panel')).innerHTML = `
     <div class="flipper" data-k="sys.flipL">FLIPPER</div>
     <div class="cp">
       <div class="yrow">${y('sys.back', 'BACK')}<div class="ymid">${y('p1.coin', 'P1 COIN')}${y('p1.start', 'P1 START')}${y('p2.coin', 'P2 COIN')}${y('p2.start', 'P2 START')}</div>${y('sys.pause', 'PAUSE')}</div>
@@ -540,11 +589,12 @@ async function finishMapping() {
 /* ---------- menu ---------- */
 let adminIdx = 0, adminItems = [], confirmAt = null, confirmCount = 0;
 function toggle(key, label) {
-  const flip = async () => { S.settings = await api.settings({ [key]: !S.settings[key] }); };
-  return { id: key, label, val: () => (S.settings[key] ? 'On' : 'Off'), adjust: flip, run: async () => { await flip(); drawAdmin(); } };
+  const flip = () => setLocal({ [key]: !S.settings[key] });
+  return { id: key, label, val: () => (S.settings[key] ? 'On' : 'Off'), adjust: flip, run: () => { flip(); drawAdmin(); } };
 }
 async function openAdmin() {
   closeWheel();
+  $('snap').pause();   // nothing to decode behind the menu
   // Open straight away; volume and sound outputs fill in when the sound
   // system answers.
   if (S.volume == null) S.volume = 80;
@@ -552,21 +602,25 @@ async function openAdmin() {
   api.volume().then((v) => { if (v != null) { S.volume = v; drawAdmin(); } });
   api.action('sinks').then((s) => { if (s) { S.sinks = s; drawAdmin(); } });
   adminItems = [
-    { id: 'volume', label: 'Volume', val: () => `${S.volume}%`, adjust: async (d) => { S.volume = await api.volume(S.volume + d * 5); } },
+    { id: 'volume', label: 'Volume', val: () => `${S.volume}%`, adjust: (d) => { const v = Math.max(0, Math.min(100, S.volume + d * 5)); S.volume = v; saveLater(() => api.volume(v)); } },
     { id: 'output', label: 'Sound output', val: () => (S.sinks.find((x) => x.current) || { name: '—' }).name.slice(0, 34),
       adjust: async (d) => {
         if (S.sinks.length < 2) return;
         const i = Math.max(0, S.sinks.findIndex((x) => x.current));
-        S.sinks = await api.action('sink:' + S.sinks[(i + d + S.sinks.length) % S.sinks.length].id);
+        const next = S.sinks[(i + d + S.sinks.length) % S.sinks.length];
+        S.sinks = S.sinks.map((x) => ({ ...x, current: x.id === next.id }));
+        drawAdmin();
+        saveLater(async () => { const r = await api.action('sink:' + next.id); if (r) { S.sinks = r; drawAdmin(); } });
       } },
-    { id: 'snapVolume', label: 'Video snap volume', val: () => `${S.settings.snapVolume}%`, adjust: async (d) => { S.settings = await api.settings({ snapVolume: Math.max(0, Math.min(100, S.settings.snapVolume + d * 10)) }); } },
-    { id: 'attract', label: 'Attract mode after', val: () => `${S.settings.attractAfterMinutes} min`, adjust: async (d) => { S.settings = await api.settings({ attractAfterMinutes: Math.max(1, Math.min(30, S.settings.attractAfterMinutes + d)) }); } },
+    { id: 'snapVolume', label: 'Video snap volume', val: () => `${S.settings.snapVolume}%`, adjust: (d) => setLocal({ snapVolume: Math.max(0, Math.min(100, S.settings.snapVolume + d * 10)) }) },
+    { id: 'attract', label: 'Attract mode after', val: () => `${S.settings.attractAfterMinutes} min`, adjust: (d) => setLocal({ attractAfterMinutes: Math.max(1, Math.min(30, S.settings.attractAfterMinutes + d)) }) },
     { id: 'howto', label: 'Show game controls before playing', val: () => (S.settings.controlsCardSeconds ? `${S.settings.controlsCardSeconds} s` : 'Off'),
-      adjust: async (d) => { const v = [0, 3, 5, 8]; const i = Math.max(0, v.indexOf(S.settings.controlsCardSeconds ?? 5)); S.settings = await api.settings({ controlsCardSeconds: v[Math.max(0, Math.min(v.length - 1, i + d))] }); } },
+      adjust: (d) => { const v = [0, 3, 5, 8]; const i = Math.max(0, v.indexOf(S.settings.controlsCardSeconds ?? 5)); setLocal({ controlsCardSeconds: v[Math.max(0, Math.min(v.length - 1, i + d))] }); } },
     toggle('levelling', 'Even out game volume'),
     toggle('bezels', 'Artwork around games (bezels)'),
-    { id: 'crt', label: 'Picture style', val: () => (S.settings.crt ? 'CRT' : 'Sharp'), adjust: async () => { S.settings = await api.settings({ crt: !S.settings.crt }); }, run: async () => { S.settings = await api.settings({ crt: !S.settings.crt }); drawAdmin(); } },
+    { id: 'crt', label: 'Picture style', val: () => (S.settings.crt ? 'CRT' : 'Sharp'), adjust: () => setLocal({ crt: !S.settings.crt }), run: () => { setLocal({ crt: !S.settings.crt }); drawAdmin(); } },
     { id: 'controls', label: 'Set up controls', run: openMapping },
+    { id: 'btest', label: 'Test buttons', run: openButtonTest },
     { id: 'settings', label: 'Network & NAS settings', run: openSettings },
     { id: 'netcheck', label: 'Network check', run: openReport },
     { id: 'sync', label: 'Copy new games from the NAS now', run: async () => { await api.action('sync'); toast('Sync started — new games appear when it finishes'); } },
@@ -614,6 +668,7 @@ async function openAdmin() {
     `Network: ${esc(st.ips.join(', ') || 'not connected')}`,
     `Last NAS sync: ${st.sync ? `${ago(st.sync.finished)} — ${esc(st.sync.message || '')}` : 'never'}`,
     `Updates: ${st.update ? `${esc(st.update.message || '')} (${ago(st.update.checked)})` : 'not checked yet'}`,
+    `Graphics: ${st.graphics === 'enabled' ? 'graphics card' : st.graphics ? `software (${esc(st.graphics)}) — slower` : '—'}`,
     `Backup: ${st.backup ? (st.backup.ok ? `${ago(st.backup.last)} — ${esc(st.backup.message || '')}` : esc(st.backup.message || '')) : 'not yet (runs after each game)'}`,
   ].join('<br>');
 }
@@ -681,13 +736,21 @@ function drawAdmin() {
   $('adminItems').innerHTML = adminItems.map((it, i) =>
     `<div class="ai${i === adminIdx ? ' on' : ''}"><span>${esc(confirmAt === i ? (it.twice && confirmCount < 1 ? 'This erases that drive (Windows too). Press again…' : `Press again to ${it.label.split(' — ')[0].toLowerCase()}`) : it.label)}</span><span class="val">${it.val ? esc(it.val()) : (it.adjust ? '' : '›')}</span></div>`).join('');
 }
-function closeAdmin() { $('admin').classList.remove('active'); confirmAt = null; }
+function closeAdmin() {
+  $('admin').classList.remove('active'); confirmAt = null;
+  if (S.screen === 'browser' && !S.busy && $('snap').src) $('snap').play().catch(() => {});
+}
+// Settings change on screen at once and are saved in the background, so the
+// menu never waits on the system (which can be slow while games are copying).
+let saveChain = Promise.resolve();
+function saveLater(fn) { saveChain = saveChain.then(fn).catch(() => {}); }
+function setLocal(patch) { S.settings = { ...S.settings, ...patch }; saveLater(async () => { S.settings = { ...S.settings, ...(await api.settings(patch)) }; }); }
 async function adminKey(a) {
   const it = adminItems[adminIdx];
   const half = Math.ceil(adminItems.length / 2);
   if (a === 'up' || a === 'down') { adminIdx = (adminIdx + (a === 'up' ? -1 : 1) + adminItems.length) % adminItems.length; confirmAt = null; }
   else if ((a === 'left' || a === 'right') && !it.adjust) { const j = adminIdx + (a === 'left' ? -half : half); if (j >= 0 && j < adminItems.length) adminIdx = j; confirmAt = null; }
-  else if ((a === 'left' || a === 'right') && it.adjust) await it.adjust(a === 'left' ? -1 : 1);
+  else if ((a === 'left' || a === 'right') && it.adjust) it.adjust(a === 'left' ? -1 : 1);
   else if (a === 'b1' || a === 'start') {
     if (it.confirm && confirmAt !== adminIdx) { confirmAt = adminIdx; confirmCount = 0; }
     else if (it.twice && confirmCount < 1) confirmCount++;
@@ -722,6 +785,7 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
   down.add(e.code);
   resetIdle();
+  if (S.screen === 'btest' && bt) return btKey(e, true);
   if (howto) {
     if (e.repeat) return;
     const k = (actionFor(e.code) || {}).a;
@@ -813,6 +877,7 @@ addEventListener('keyup', (e) => {
   if (S.screen === 'settings') return;
   e.preventDefault();
   down.delete(e.code);
+  if (S.screen === 'btest' && bt) return btKey(e, false);
   if (S.screen === 'mapping' && mapState) return mapKeyUp(e);
   const act = actionFor(e.code);
   if (!act) return;

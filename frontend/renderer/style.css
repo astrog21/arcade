@@ -304,3 +304,11 @@ details label { margin-bottom: 8px; }
 .ht-choice.on { background: var(--accent); color: var(--accent-ink); }
 .ht-choice i { font-style: normal; font-weight: 400; opacity: .8; }
 #howto.saved .ht-bar { visibility: hidden; }
+
+/* ---------- Button test ---------- */
+#btest { flex-direction: column; padding: 34px 48px; gap: 18px; }
+.bt-log { margin: 0; font-size: 14px; color: var(--text2); display: flex; flex-direction: column; gap: 3px; min-height: 120px; }
+.bt-log .bad { color: #FF7A6E; }
+.bt-log b { color: var(--text); }
+.bt-log .bad b { color: #FF7A6E; }
+.bt-empty { color: var(--text3); }

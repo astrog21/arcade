@@ -58,6 +58,15 @@ to play screen shows the new order.
 by default), picture style Sharp or CRT, and *Even out game volume* (MAME's
 compressor: loud games come down, quiet ones up a little; on by default).
 
+**Updates restart themselves.** An installed update waits for a restart;
+once the cabinet goes quiet enough for attract mode it restarts into it (about
+20 seconds), once per version.
+
+**Test buttons** (Menu): each control lights while held, with how long the
+encoder reported it; presses that bounce (worn microswitch) are flagged, and
+any unmapped key code is shown. Handy for tracking down a flaky switch or a
+loose wire.
+
 **Backups.** After every game and when the cabinet shuts down, high scores,
 game settings, saved places, favourites, play counts and controls are copied
 to `arcade/backup` on the NAS (never passwords). The NAS user needs write

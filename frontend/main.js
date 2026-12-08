@@ -121,7 +121,30 @@ ipcMain.handle('favourite', (_e, id) => library.toggleFavourite(id));
 ipcMain.handle('controls:save', (_e, mapping) => controls.save(mapping));
 ipcMain.handle('settings', (_e, patch) => (patch ? system.saveSettings(patch) : system.settings()));
 ipcMain.handle('volume', (_e, pct) => (pct == null ? system.getVolume() : system.setVolume(pct)));
-ipcMain.handle('status', () => system.status(library));
+ipcMain.handle('status', () => {
+  const st = system.status(library);
+  // How the screen is drawn: on the graphics card, or in software (slow).
+  try { st.graphics = app.getGPUFeatureStatus().gpu_compositing; } catch {}
+  return st;
+});
+
+// An update is installed and waiting for a restart: if the cabinet has gone
+// quiet enough for attract mode, restart into it now (about 20 seconds).
+// Only once per version, so a version that won't start (the boot falls back
+// to the previous one) can't cause a restart loop.
+function restartForUpdate() {
+  if (DEV || screenNow !== 'attract' || mame.running()) return;
+  let pending = null, running = null, tried = null;
+  try { pending = JSON.parse(fs.readFileSync(paths.updateStatus, 'utf8')).pending; } catch {}
+  try { running = fs.readFileSync(paths.version, 'utf8').trim(); } catch {}
+  if (!pending || pending === running) return;
+  const flag = path.join(paths.state, 'update-restart.json');
+  try { tried = JSON.parse(fs.readFileSync(flag, 'utf8')).version; } catch {}
+  if (tried === pending) return;
+  try { fs.writeFileSync(flag, JSON.stringify({ version: pending, at: new Date().toISOString() })); } catch { return; }
+  system.power('reboot');
+}
+setInterval(restartForUpdate, 30000);
 ipcMain.handle('settings:set', (_e, values) => system.settingsHelper('set', values));
 // What the marquee screen(s) should show: the selected game's marquee art.
 ipcMain.on('marquee', (_e, m) => { for (const w of marqueeWins) if (!w.isDestroyed()) w.webContents.send('marquee', m); });
@@ -167,7 +190,9 @@ function activity(screen) {
   } catch {}
 }
 let lastActivity = 0;
+let screenNow = 'browser';
 ipcMain.on('activity', (_e, screen) => {
+  if (screen !== 'input') screenNow = screen;
   const t = Date.now();
   if (screen === 'input' && t - lastActivity < 30000) return;
   lastActivity = t;
