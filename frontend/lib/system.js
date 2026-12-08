@@ -16,6 +16,10 @@ const SETTINGS_DEFAULTS = {
   levelling: true,         // even out loudness between games (MAME's compressor)
   bezels: true,            // artwork around the game picture, where there is some
   crt: false,              // CRT-style picture (MAME's bgfx crt-geom)
+  freeplay: true,          // Start puts a coin in first (MAME plugin)
+  lowLag: true,            // -lowlatency + one queued frame on the graphics card
+  menuHold: true,          // guest lock: hold Pause 3 s for the menu (keyboard F1 is instant)
+  autoOffHours: 2,         // switch off after this long in attract mode (0 = never)
 };
 
 const SETTINGS = () => path.join(paths.state, 'settings.json');

@@ -62,6 +62,26 @@ compressor: loud games come down, quiet ones up a little; on by default).
 once the cabinet goes quiet enough for attract mode it restarts into it (about
 20 seconds), once per version.
 
+**For parties** (Menu › Settings): *Free play* (on): Start puts a coin in
+first, so guests just press Start (a small MAME plugin, `/opt/arcade/plugins/freeplay`).
+*Guest lock* (on): the panel's Pause must be held 3 seconds to open the menu;
+F1 on the keyboard still opens it at once. *Switch off when left in attract
+mode* (after 2 h): shuts down, backing up first.
+
+**Hide a game**: open the menu with the game selected, *Hide “…”*. Hidden
+games live in the *Hidden games* collection, where the same menu item brings
+them back.
+
+**Search** (keyboard): press `/` or F3 in the game list and type part of a
+name, maker or year; Enter keeps the results as a collection, Esc cancels.
+
+**Low input lag** (on): MAME draws each frame before waiting (`-lowlatency`)
+and the graphics card queues one frame instead of two.
+
+**Status page**: `http://<cabinet address>:8080` from a phone or PC on the
+home network: version, games, NAS sync, updates, backups, graphics, and
+buttons to check for updates, copy games, back up, restart or shut down.
+
 **Test buttons** (Menu): each control lights while held, with how long the
 encoder reported it; presses that bounce (worn microswitch) are flagged, and
 any unmapped key code is shown. Handy for tracking down a flaky switch or a

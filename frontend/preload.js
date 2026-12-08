@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('arcade', {
   init: () => ipcRenderer.invoke('init'),
   games: () => ipcRenderer.invoke('games'),
+  hide: (id, on) => ipcRenderer.invoke('hide', id, on),
   toggleFavourite: (id) => ipcRenderer.invoke('favourite', id),
   play: (id, how) => ipcRenderer.invoke('play', id, how),
   saveControls: (mapping) => ipcRenderer.invoke('controls:save', mapping),

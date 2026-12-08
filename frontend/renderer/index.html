@@ -49,7 +49,7 @@
       <div><span class="bg" data-b="2"></span>Favourite</div>
       <div><span class="bg" data-b="3"></span>All collections</div>
       <div><span class="bg" data-b="4"></span>Random</div>
-      <div class="push"><span class="yb">PAUSE</span>Menu</div>
+      <div class="push"><span id="pauseHint" class="yb">PAUSE</span>Menu</div>
     </footer>
     <div id="empty" class="empty hidden"></div>
   </section>
@@ -116,7 +116,7 @@
   <!-- Menu -->
   <section id="admin" class="overlay">
     <div class="admin-card">
-      <div class="eyebrow">MENU</div>
+      <div class="eyebrow" id="adminTitle">MENU</div>
       <div id="adminItems" class="admin-items"></div>
       <div id="adminStatus" class="admin-status"></div>
     </div>
@@ -176,6 +176,20 @@
   <section id="launching" class="overlay">
     <div class="launch-title" id="launchTitle"></div>
     <div class="launch-sub">Starting… press the yellow BACK button to come back</div>
+  </section>
+
+  <!-- Guest lock: keep holding Pause -->
+  <section id="hold" class="overlay hold">
+    <div class="hold-box"><div>Keep holding <span class="yb">PAUSE</span> for the menu</div><div class="ht-bar"><i id="holdBar"></i></div></div>
+  </section>
+
+  <!-- Keyboard search -->
+  <section id="search" class="overlay search">
+    <div class="sr-box">
+      <div class="eyebrow">SEARCH</div>
+      <input id="srInput" spellcheck="false" autocomplete="off" placeholder="Game, maker or year">
+      <div id="srCount" class="sr-count"></div>
+    </div>
   </section>
 
   <!-- Controls for this game, shown for a few seconds before it starts -->

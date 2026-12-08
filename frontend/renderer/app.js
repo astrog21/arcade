@@ -40,11 +40,14 @@ function collections() {
     { id: 'fav', group: 'Your games', name: 'Favourites', games: S.all.filter((g) => g.favourite) },
     { id: 'recent', group: 'Your games', name: 'Recently played', games: S.all.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed.localeCompare(a.lastPlayed)).slice(0, 60), ordered: true },
     { id: 'most', group: 'Your games', name: 'Most played', games: S.all.filter((g) => g.plays > 0).sort((a, b) => b.plays - a.plays).slice(0, 60), ordered: true },
+    ...(S.search ? [{ id: 'search', group: 'Your games', name: `Search: ${S.search.q}`, games: S.search.games, ordered: true }] : []),
     { id: 'continue', group: 'Your games', name: 'Continue playing', games: S.all.filter((g) => g.saved).sort((a, b) => b.saved.localeCompare(a.saved)), ordered: true },
     { id: 'classics', group: 'Picks', name: 'Classics', games: S.all.filter((g) => (g.rating || 0) >= 80) },
     { id: 'two', group: 'Picks', name: '2 players at once', games: S.all.filter((g) => g.players >= 2) },
     { id: 'easy', group: 'Picks', name: 'Pick up and play', games: S.all.filter((g) => (g.buttons || 0) <= 2 && (g.rating || 0) >= 60) },
   ];
+  const hiddenGames = (S.every || []).filter((g) => g.hidden);
+  if (hiddenGames.length) out.push({ id: 'hidden', group: 'Your games', name: 'Hidden games', games: hiddenGames });
   const genres = new Map();
   for (const g of S.all) if (g.genre) { const k = g.genre.split(' / ')[0]; (genres.get(k) || genres.set(k, []).get(k)).push(g); }
   [...genres.entries()].filter(([, v]) => v.length >= 8).sort((a, b) => b[1].length - a[1].length)
@@ -339,9 +342,21 @@ api.on('game-ended', async ({ id, ok, error }) => {
   resetIdle();
 });
 
+// Hidden games (Menu › Hide) stay out of every list except "Hidden games".
+function setGames(list) { S.every = list; S.all = list.filter((g) => !g.hidden); }
 async function refreshGames(keepId) {
-  S.all = await api.games();
+  setGames(await api.games());
   setCollection(S.coll, keepId || (S.view[S.idx] || {}).id);
+}
+
+async function hideGame(g, on) {
+  closeAdmin();
+  await api.hide(g.id, on);
+  const i = S.idx;
+  await refreshGames();
+  // Stay at the same place in the list (the next game slides up).
+  if (on && S.view.length) { S.idx = Math.min(i, S.view.length - 1); drawList(); drawDetail(); }
+  toast(on ? `Hidden ${g.title} — "Hidden games" in collections brings it back` : `${g.title} is back in the list`);
 }
 
 async function toggleFav() {
@@ -404,6 +419,64 @@ function colKey(a) {
   drawCollections(); return true;
 }
 function openChosenCollection() { show('browser'); setCollection(colRows[colR].items[colC].id, (S.view[S.idx] || {}).id); }
+
+/* ---------- guest lock: hold Pause for the menu ---------- */
+let menuHold = null;
+function startMenuHold(code) {
+  if (menuHold) return;
+  const bar = $('holdBar');
+  $('hold').classList.add('active');
+  bar.style.transition = 'none'; bar.style.width = '0%';
+  requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = 'width 3s linear'; bar.style.width = '100%'; }));
+  menuHold = { code, t: setTimeout(() => { endMenuHold(); openAdmin(); }, 3000) };
+}
+function endMenuHold() {
+  if (!menuHold) return;
+  clearTimeout(menuHold.t); clearTimeout(menuHold.letGo); menuHold = null;
+  $('hold').classList.remove('active');
+}
+// Let go: stop, unless the press comes straight back (a bouncing switch).
+function menuHoldKeyUp(code) {
+  if (!menuHold || menuHold.code !== code) return;
+  clearTimeout(menuHold.letGo);
+  menuHold.letGo = setTimeout(() => { if (!down.has(code)) endMenuHold(); }, 150);
+}
+
+/* ---------- search (keyboard) ---------- */
+let searchPrev = null;
+function openSearch() {
+  if (S.screen !== 'browser') show('browser');
+  searchPrev = { coll: S.coll === 'search' ? 'all' : S.coll, id: (S.view[S.idx] || {}).id };
+  $('search').classList.add('active');
+  $('srInput').value = S.search ? S.search.q : '';
+  $('srInput').focus();
+  runSearch();
+}
+const norm = (x) => String(x || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+function runSearch() {
+  const q = norm($('srInput').value);
+  if (!q) { S.search = null; $('srCount').textContent = 'Type part of a name, a maker or a year'; setCollection(searchPrev.coll, searchPrev.id); return; }
+  const words = q.split(' ');
+  const hits = S.all.map((g) => {
+    const t = norm(g.title), hay = `${t} ${norm(g.maker)} ${g.year || ''}`;
+    if (!words.every((w) => hay.includes(w))) return null;
+    return { g, rank: t.startsWith(q) ? 0 : t.includes(q) ? 1 : 2 };
+  }).filter(Boolean).sort((a, b) => a.rank - b.rank || a.g.title.localeCompare(b.g.title)).map((x) => x.g);
+  S.search = { q: $('srInput').value.trim(), games: hits };
+  $('srCount').textContent = hits.length ? `${hits.length} game${hits.length === 1 ? '' : 's'} · Enter or Button 1 to choose · Esc to cancel` : 'No games match';
+  setCollection('search');
+}
+function closeSearch(keep) {
+  $('search').classList.remove('active');
+  $('srInput').blur();
+  if (!keep || !S.search || !S.search.games.length) { S.search = null; setCollection(searchPrev.coll, searchPrev.id); }
+}
+function searchKey(e) {
+  const act = actionFor(e.code);
+  if (e.code === 'Escape') { e.preventDefault(); return closeSearch(false); }
+  if (e.code === 'Enter' || (act && act.a === 'b1' && e.code !== 'Space')) { e.preventDefault(); return closeSearch(true); }
+  if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); move(e.code === 'ArrowUp' ? -1 : 1); return; }
+}
 
 /* ---------- button test: find a worn switch or loose wire ---------- */
 // Each control lights while held, with how long the encoder reported it.
@@ -588,12 +661,12 @@ async function finishMapping() {
 }
 
 /* ---------- menu ---------- */
-let adminIdx = 0, adminItems = [], confirmAt = null, confirmCount = 0;
+let adminIdx = 0, adminItems = [], confirmAt = null, confirmCount = 0, adminPage = 'main';
 function toggle(key, label) {
   const flip = () => setLocal({ [key]: !S.settings[key] });
   return { id: key, label, val: () => (S.settings[key] ? 'On' : 'Off'), adjust: flip, run: () => { flip(); drawAdmin(); } };
 }
-async function openAdmin() {
+async function openAdmin(page = 'main') {
   closeWheel();
   shownAt = performance.now();
   $('snap').pause();   // nothing to decode behind the menu
@@ -603,8 +676,27 @@ async function openAdmin() {
   S.sinks = S.sinks || [];
   api.volume().then((v) => { if (v != null) { S.volume = v; drawAdmin(); } });
   api.action('sinks').then((s) => { if (s) { S.sinks = s; drawAdmin(); } });
-  adminItems = [
+  adminPage = page;
+  $('adminTitle').textContent = page === 'settings' ? 'MENU › SETTINGS' : 'MENU';
+  const g = S.screen === 'browser' ? S.view[S.idx] : null;
+  const short = (t) => (t.length > 26 ? t.slice(0, 25) + '…' : t);
+  const main = [
+    ...(g ? [g.hidden
+      ? { id: 'unhide', label: `Show “${short(g.title)}” again`, run: () => hideGame(g, false) }
+      : { id: 'hide', label: `Hide “${short(g.title)}”`, confirm: true, run: () => hideGame(g, true) }] : []),
     { id: 'volume', label: 'Volume', val: () => `${S.volume}%`, adjust: (d) => { const v = Math.max(0, Math.min(100, S.volume + d * 5)); S.volume = v; saveLater(() => api.volume(v)); } },
+    { id: 'search', label: 'Search (keyboard: / or F3)', run: () => { closeAdmin(); openSearch(); } },
+    { id: 'controls', label: 'Set up controls', run: openMapping },
+    { id: 'btest', label: 'Test buttons', run: openButtonTest },
+    { id: 'sync', label: 'Copy new games from the NAS now', run: async () => { await api.action('sync'); toast('Sync started — new games appear as they arrive'); } },
+    { id: 'update', label: 'Check for updates now', run: async () => { await api.action('update'); toast('Checking for updates in the background'); } },
+    { id: 'backup', label: 'Back up scores & settings now', run: async () => { await api.action('backup'); toast('Backing up to the NAS…'); } },
+    { id: 'settingsPage', label: 'Settings', run: () => openAdmin('settings') },
+    { id: 'reboot', label: 'Restart', confirm: true, run: () => powerScreen('Restarting…', 'reboot') },
+    { id: 'poweroff', label: 'Shut down', confirm: true, run: () => powerScreen('Shutting down…', 'poweroff') },
+    { id: 'close', label: 'Close menu', run: closeAdmin },
+  ];
+  const settings = [
     { id: 'output', label: 'Sound output', val: () => (S.sinks.find((x) => x.current) || { name: '—' }).name.slice(0, 34),
       adjust: async (d) => {
         if (S.sinks.length < 2) return;
@@ -615,20 +707,20 @@ async function openAdmin() {
         saveLater(async () => { const r = await api.action('sink:' + next.id); if (r) { S.sinks = r; drawAdmin(); } });
       } },
     { id: 'snapVolume', label: 'Video snap volume', val: () => `${S.settings.snapVolume}%`, adjust: (d) => setLocal({ snapVolume: Math.max(0, Math.min(100, S.settings.snapVolume + d * 10)) }) },
-    { id: 'attract', label: 'Attract mode after', val: () => `${S.settings.attractAfterMinutes} min`, adjust: (d) => setLocal({ attractAfterMinutes: Math.max(1, Math.min(30, S.settings.attractAfterMinutes + d)) }) },
-    { id: 'howto', label: 'Show game controls before playing', val: () => (S.settings.controlsCardSeconds ? `${S.settings.controlsCardSeconds} s` : 'Off'),
-      adjust: (d) => { const v = [0, 3, 5, 8]; const i = Math.max(0, v.indexOf(S.settings.controlsCardSeconds ?? 5)); setLocal({ controlsCardSeconds: v[Math.max(0, Math.min(v.length - 1, i + d))] }); } },
     toggle('levelling', 'Even out game volume'),
+    toggle('freeplay', 'Free play (Start adds a credit)'),
+    toggle('lowLag', 'Low input lag'),
     toggle('bezels', 'Artwork around games (bezels)'),
     { id: 'crt', label: 'Picture style', val: () => (S.settings.crt ? 'CRT' : 'Sharp'), adjust: () => setLocal({ crt: !S.settings.crt }), run: () => { setLocal({ crt: !S.settings.crt }); drawAdmin(); } },
-    { id: 'controls', label: 'Set up controls', run: openMapping },
-    { id: 'btest', label: 'Test buttons', run: openButtonTest },
-    { id: 'settings', label: 'Network & NAS settings', run: openSettings },
+    { id: 'howto', label: 'Show game controls before playing', val: () => (S.settings.controlsCardSeconds ? `${S.settings.controlsCardSeconds} s` : 'Off'),
+      adjust: (d) => { const v = [0, 3, 5, 8]; const i = Math.max(0, v.indexOf(S.settings.controlsCardSeconds ?? 5)); setLocal({ controlsCardSeconds: v[Math.max(0, Math.min(v.length - 1, i + d))] }); } },
+    { id: 'attract', label: 'Attract mode after', val: () => `${S.settings.attractAfterMinutes} min`, adjust: (d) => setLocal({ attractAfterMinutes: Math.max(1, Math.min(30, S.settings.attractAfterMinutes + d)) }) },
+    { id: 'autoOff', label: 'Switch off when left in attract mode', val: () => (S.settings.autoOffHours ? `after ${S.settings.autoOffHours} h` : 'Never'),
+      adjust: (d) => { const v = [0, 1, 2, 4]; const i = Math.max(0, v.indexOf(S.settings.autoOffHours ?? 2)); setLocal({ autoOffHours: v[Math.max(0, Math.min(v.length - 1, i + d))] }); } },
+    { id: 'menuHold', label: 'Guest lock (hold Pause 3 s for this menu)', val: () => (S.settings.menuHold ? 'On' : 'Off'), adjust: () => setLocal({ menuHold: !S.settings.menuHold }), run: () => { setLocal({ menuHold: !S.settings.menuHold }); drawAdmin(); } },
+    { id: 'netsettings', label: 'Network & NAS settings', run: openSettings },
     { id: 'netcheck', label: 'Network check', run: openReport },
-    { id: 'sync', label: 'Copy new games from the NAS now', run: async () => { await api.action('sync'); toast('Sync started — new games appear when it finishes'); } },
-    { id: 'update', label: 'Check for updates now', run: async () => { await api.action('update'); toast('Checking for updates in the background'); } },
     { id: 'rescan', label: 'Reload game list', run: async () => { await api.action('rescan'); await refreshGames(); toast(`${S.all.length} games`); } },
-    { id: 'backup', label: 'Back up scores & settings now', run: async () => { await api.action('backup'); toast('Backing up to the NAS…'); } },
     { id: 'restore', label: 'Restore scores & settings from the NAS', confirm: true,
       run: async () => {
         closeAdmin(); toast('Restoring from the NAS backup…');
@@ -636,17 +728,16 @@ async function openAdmin() {
         if (r && r.ok) { toast('Restored — reloading'); setTimeout(() => location.reload(), 1500); }
         else toast('Restore failed: ' + ((r && r.message) || 'no answer'));
       } },
-    { id: 'reboot', label: 'Restart', confirm: true, run: () => powerScreen('Restarting…', 'reboot') },
-    { id: 'poweroff', label: 'Shut down', confirm: true, run: () => powerScreen('Shutting down…', 'poweroff') },
-    { id: 'close', label: 'Close menu', run: closeAdmin },
+    { id: 'backToMenu', label: '‹ Back to the menu', run: () => openAdmin('main') },
   ];
+  adminItems = page === 'settings' ? settings : main;
   adminIdx = 0; confirmAt = null;
   $('admin').classList.add('active');
   drawAdmin();
   // Booted from the USB stick with an internal drive present → offer to move
   // the cabinet onto it (this erases that drive, so it asks twice).
   api.action('install-targets').then((t) => {
-    if (!t || !t.bootIsUsb || !t.targets.length || !$('admin').classList.contains('active')) return;
+    if (!t || !t.bootIsUsb || !t.targets.length || !$('admin').classList.contains('active') || adminPage !== 'main') return;
     const d = t.targets[0];
     // Keep the highlight (and any "press again") on the same item.
     const at = adminItems.length - 3;
@@ -759,7 +850,8 @@ function closeAdmin() {
 // menu never waits on the system (which can be slow while games are copying).
 let saveChain = Promise.resolve();
 function saveLater(fn) { saveChain = saveChain.then(fn).catch(() => {}); }
-function setLocal(patch) { S.settings = { ...S.settings, ...patch }; saveLater(async () => { S.settings = { ...S.settings, ...(await api.settings(patch)) }; }); }
+function hints() { $('pauseHint').textContent = S.settings.menuHold ? 'HOLD PAUSE' : 'PAUSE'; }
+function setLocal(patch) { S.settings = { ...S.settings, ...patch }; hints(); saveLater(async () => { S.settings = { ...S.settings, ...(await api.settings(patch)) }; }); }
 async function adminKey(a) {
   const it = adminItems[adminIdx];
   const half = Math.ceil(adminItems.length / 2);
@@ -771,7 +863,7 @@ async function adminKey(a) {
     if (it.confirm && confirmAt !== adminIdx) { confirmAt = adminIdx; confirmCount = 0; }
     else if (it.twice && confirmCount < 1) confirmCount++;
     else if (it.run) return it.run();
-  } else if (a === 'b3' || a === 'back') return closeAdmin();
+  } else if (a === 'b3' || a === 'back') return adminPage === 'settings' ? openAdmin('main') : closeAdmin();
   drawAdmin();
 }
 
@@ -797,6 +889,12 @@ const lastUp = {}, bounced = new Set();
 let shownAt = 0;
 const justShown = () => performance.now() - shownAt < 350;
 addEventListener('keydown', (e) => {
+  // Search box open: letters type into it; Esc, Enter and the arrows are ours.
+  if ($('search').classList.contains('active')) { resetIdle(); return searchKey(e); }
+  // Keyboard: / or F3 (or Ctrl+F) searches from the game list.
+  if ((e.key === '/' || e.code === 'F3' || (e.ctrlKey && e.code === 'KeyF')) && S.screen === 'browser' && !S.busy && !$('admin').classList.contains('active')) {
+    e.preventDefault(); resetIdle(); stopAttract(false); return openSearch();
+  }
   // Settings: a real keyboard types into the boxes; only Esc and Enter are ours.
   if (S.screen === 'settings' && !$('report').classList.contains('active')) {
     resetIdle();
@@ -845,12 +943,17 @@ addEventListener('keydown', (e) => {
     if ($('admin').classList.contains('active')) { if (!justShown()) closeAdmin(); return; }
     clearTimeout(startHoldT); startHoldT = null;
     if (S.screen === 'collections') show('browser');
+    // Guest lock: on the panel the menu needs Pause held for 3 seconds, so a
+    // party guest can't wander into Restart or the settings. The keyboard's
+    // F1 / Tab still open it at once.
+    if (S.settings.menuHold && e.code !== 'F1' && e.code !== 'Tab') return startMenuHold(e.code);
     return openAdmin();
   }
   // Yellow BACK button: close whatever is open.
   if (a === 'back') {
     if (e.repeat) return;
-    if ($('admin').classList.contains('active')) return closeAdmin();
+    if ($('admin').classList.contains('active')) return adminPage === 'settings' ? openAdmin('main') : closeAdmin();
+    if (S.coll === 'search') S.search = null;
     if (closeWheel()) return;
     if (S.screen === 'collections') return show('browser');
     if (S.screen === 'browser' && S.coll !== 'all') return setCollection('all', (S.view[S.idx] || {}).id);
@@ -905,6 +1008,7 @@ addEventListener('keyup', (e) => {
   e.preventDefault();
   down.delete(e.code);
   if (S.screen === 'btest' && bt) return btKey(e, false);
+  menuHoldKeyUp(e.code);
   if (bounced.delete(e.code)) return;
   lastUp[e.code] = performance.now();
   if (S.screen === 'mapping' && mapState) return mapKeyUp(e);
@@ -930,6 +1034,8 @@ api.on('library-changed', async () => {
   await refreshGames(keep);
 });
 
+$('srInput').addEventListener('input', () => { resetIdle(); runSearch(); });
+
 /* ---------- boot ---------- */
 (async function boot() {
   fit();
@@ -940,7 +1046,8 @@ api.on('library-changed', async () => {
   S.controlsConfigured = init.controls.configured;
   S.steps = init.steps;
   S.settings = init.settings;
-  S.all = await api.games();
+  setGames(await api.games());
+  hints();
   setCollection('all');
   show('browser');
   resetIdle();

@@ -64,13 +64,15 @@ function args(id, opts = {}) {
     '-ctrlrpath', d('ctrlr'),
     '-ctrlr', 'arcade',
     '-homepath', d(''),
-    '-pluginspath', path.join(home, 'plugins'),
-    '-plugin', 'hiscore',
+    '-pluginspath', [path.join(home, 'plugins'), paths.plugins].join(';'),
+    '-plugin', ['hiscore', opts.freeplay ? 'freeplay' : null].filter(Boolean).join(','),
     '-artpath', art.join(';'),
     '-bgfx_path', path.join(home, 'bgfx'),
     '-languagepath', path.join(home, 'language'),
     '-skip_gameinfo',
     ...(opts.savestate ? ['-autosave'] : []),
+    // Lower input lag: draw the new frame before waiting, instead of after.
+    ...(opts.lowLag ? ['-lowlatency'] : []),
     ...(opts.crt ? ['-video', 'bgfx', '-bgfx_screen_chains', 'crt-geom'] : []),
   ];
 }
@@ -84,7 +86,9 @@ function launch(id, onExit, opts = {}) {
   child = spawn(paths.mameBin, args(id, opts), {
     cwd: paths.mameData,
     stdio: ['ignore', 'ignore', 'pipe'],
-    env: { ...process.env, SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS: '0' },
+    // NVIDIA queues up to two frames ahead by default; one is enough and
+    // takes a frame of delay off every button press.
+    env: { ...process.env, SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS: '0', ...(opts.lowLag ? { __GL_MaxFramesAllowed: '1' } : {}) },
   });
   let err = '';
   child.stderr.on('data', (b) => { err = (err + b).slice(-4000); });

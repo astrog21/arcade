@@ -23,6 +23,7 @@ module.exports = {
   gamedb: process.env.ARCADE_GAMEDB || path.join(SYSTEM, 'gamedb.json'),
   mameBin: process.env.ARCADE_MAME || '/opt/mame/mame',
   mameHome: process.env.ARCADE_MAME_HOME || '/opt/mame',
+  plugins: process.env.ARCADE_PLUGINS || '/opt/arcade/plugins',  // our own MAME plugins (free play)
   version: path.join(SYSTEM, 'VERSION'),
   // Written by arcade-sync / arcade-update; read for the status screen.
   syncStatus: path.join(DATA, 'state', 'sync-status.json'),

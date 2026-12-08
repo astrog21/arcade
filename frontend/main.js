@@ -118,6 +118,7 @@ ipcMain.handle('init', () => ({
 }));
 ipcMain.handle('games', () => library.list());
 ipcMain.handle('favourite', (_e, id) => library.toggleFavourite(id));
+ipcMain.handle('hide', (_e, id, on) => library.setHidden(id, on));
 ipcMain.handle('controls:save', (_e, mapping) => controls.save(mapping));
 ipcMain.handle('settings', (_e, patch) => (patch ? system.saveSettings(patch) : system.settings()));
 ipcMain.handle('volume', (_e, pct) => (pct == null ? system.getVolume() : system.setVolume(pct)));
@@ -145,6 +146,16 @@ function restartForUpdate() {
   system.power('reboot');
 }
 setInterval(restartForUpdate, 30000);
+
+// Left on after a party: switch off after a while in attract mode. The
+// backup runs as it shuts down.
+setInterval(() => {
+  const h = system.settings().autoOffHours;
+  if (DEV || !h || screenNow !== 'attract' || mame.running()) return;
+  if (Date.now() - attractSince >= h * 3600e3) system.power('off');
+}, 60000);
+
+require('./lib/webstatus').start({ library, system, mame, screen: () => screenNow, graphics: () => { try { return app.getGPUFeatureStatus().gpu_compositing; } catch { return null; } } });
 ipcMain.handle('settings:set', (_e, values) => system.settingsHelper('set', values));
 // What the marquee screen(s) should show: the selected game's marquee art.
 ipcMain.on('marquee', (_e, m) => { for (const w of marqueeWins) if (!w.isDestroyed()) w.webContents.send('marquee', m); });
@@ -170,7 +181,7 @@ ipcMain.handle('action', async (_e, name) => {
 ipcMain.handle('play', (_e, id, how = {}) => {
   const s = system.settings();
   const g = library.get(id) || {};
-  const opts = { levelling: s.levelling, bezels: s.bezels, crt: s.crt, savestate: !!g.savestate, fresh: !!how.fresh };
+  const opts = { levelling: s.levelling, bezels: s.bezels, crt: s.crt, freeplay: s.freeplay, lowLag: s.lowLag, savestate: !!g.savestate, fresh: !!how.fresh };
   const ok = mame.launch(id, (res) => {
     if (res.seconds > 20) library.recordPlay(id, res.seconds);
     // Scores, settings and the saved place only exist here: copy them to the NAS.
@@ -190,9 +201,12 @@ function activity(screen) {
   } catch {}
 }
 let lastActivity = 0;
-let screenNow = 'browser';
+let screenNow = 'browser', attractSince = 0;
 ipcMain.on('activity', (_e, screen) => {
-  if (screen !== 'input') screenNow = screen;
+  if (screen !== 'input') {
+    if (screen === 'attract' && screenNow !== 'attract') attractSince = Date.now();
+    screenNow = screen;
+  }
   const t = Date.now();
   if (screen === 'input' && t - lastActivity < 30000) return;
   lastActivity = t;

@@ -1,0 +1,10 @@
+{
+  "plugin": {
+	"name": "freeplay",
+	"description": "Free play: pressing Start puts a coin in first",
+	"version": "1.0",
+	"author": "astrog21/arcade",
+	"type": "plugin",
+	"start": "false"
+  }
+}

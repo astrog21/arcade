@@ -10,12 +10,14 @@ const paths = require('./paths');
 const STATE = {
   favourites: () => path.join(paths.state, 'favourites.json'),
   plays: () => path.join(paths.state, 'plays.json'),
+  hidden: () => path.join(paths.state, 'hidden.json'),
   verify: () => path.join(paths.cache, 'verify.json'),
 };
 
 let db = null;
 let games = [];
 let favourites = new Set();
+let hidden = new Set();   // games hidden from the cabinet's lists (Menu › Hide)
 let plays = {};
 
 function listDir(dir) {
@@ -30,6 +32,7 @@ function mediaFor(dirSet, keys, ext) {
 function load() {
   db = store.read(paths.gamedb, { games: [] });
   favourites = new Set(store.read(STATE.favourites(), []));
+  hidden = new Set(store.read(STATE.hidden(), []));
   plays = store.read(STATE.plays(), {});
   const verify = store.read(STATE.verify(), { results: {} }).results || {};
   const roms = listDir(paths.roms);
@@ -81,6 +84,7 @@ function list() {
     ...g,
     saved: g.savestate ? saved[g.id] || null : null,
     favourite: favourites.has(g.id),
+    hidden: hidden.has(g.id),
     plays: (plays[g.id] || {}).count || 0,
     lastPlayed: (plays[g.id] || {}).last || null,
   }));
@@ -103,4 +107,10 @@ function recordPlay(id, seconds) {
 
 function get(id) { return games.find((g) => g.id === id); }
 
-module.exports = { load, list, summary, toggleFavourite, recordPlay, get };
+function setHidden(id, on) {
+  if (on) hidden.add(id); else hidden.delete(id);
+  store.write(STATE.hidden(), [...hidden].sort());
+  return hidden.has(id);
+}
+
+module.exports = { load, list, summary, toggleFavourite, setHidden, recordPlay, get };
