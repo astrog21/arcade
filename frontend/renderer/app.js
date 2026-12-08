@@ -298,6 +298,7 @@ function showHowto(g) {
   const bar = $('htBar');
   bar.style.transition = 'none'; bar.style.width = '0%';
   $('howto').classList.add('active');
+  shownAt = performance.now();
   if (g.saved) { howto = { g, timer: null }; return; }
   requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `width ${secs}s linear`; bar.style.width = '100%'; }));
   howto = { g, timer: setTimeout(() => howtoGo(), secs * 1000) };
@@ -594,6 +595,7 @@ function toggle(key, label) {
 }
 async function openAdmin() {
   closeWheel();
+  shownAt = performance.now();
   $('snap').pause();   // nothing to decode behind the menu
   // Open straight away; volume and sound outputs fill in when the sound
   // system answers.
@@ -774,6 +776,12 @@ const held = {};
 let startHoldT = null, lrHoldT = null, menuOpenedByHold = false;
 
 const down = new Set();
+const BOUNCE_MS = 60;
+const lastUp = {}, bounced = new Set();
+// Screens that react to a press ignore presses in their first moments, so a
+// double press can't open and close them in one go.
+let shownAt = 0;
+const justShown = () => performance.now() - shownAt < 350;
 addEventListener('keydown', (e) => {
   // Settings: a real keyboard types into the boxes; only Esc and Enter are ours.
   if (S.screen === 'settings' && !$('report').classList.contains('active')) {
@@ -786,9 +794,14 @@ addEventListener('keydown', (e) => {
   down.add(e.code);
   resetIdle();
   if (S.screen === 'btest' && bt) return btKey(e, true);
+  // Worn microswitches "bounce": one press arrives as two a few ms apart.
+  // Ignore a press that comes back within 60 ms of the same key letting go,
+  // and its release too.
+  if (!e.repeat && performance.now() - (lastUp[e.code] || -1e9) < BOUNCE_MS) { bounced.add(e.code); return; }
   if (howto) {
     if (e.repeat) return;
     const k = (actionFor(e.code) || {}).a;
+    if (justShown()) return;
     if (k === 'back') howtoCancel();
     else if (k === 'b1' || k === 'start') howtoGo(false);
     else if (k === 'b2' && howto.g.saved) howtoGo(true);
@@ -815,7 +828,7 @@ addEventListener('keydown', (e) => {
   // Yellow PAUSE button: menu on/off (F1 or Tab on a keyboard).
   if (a === 'pause') {
     if (e.repeat) return;
-    if ($('admin').classList.contains('active')) return closeAdmin();
+    if ($('admin').classList.contains('active')) { if (!justShown()) closeAdmin(); return; }
     clearTimeout(startHoldT); startHoldT = null;
     if (S.screen === 'collections') show('browser');
     return openAdmin();
@@ -878,6 +891,8 @@ addEventListener('keyup', (e) => {
   e.preventDefault();
   down.delete(e.code);
   if (S.screen === 'btest' && bt) return btKey(e, false);
+  if (bounced.delete(e.code)) return;
+  lastUp[e.code] = performance.now();
   if (S.screen === 'mapping' && mapState) return mapKeyUp(e);
   const act = actionFor(e.code);
   if (!act) return;

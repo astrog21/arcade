@@ -191,6 +191,7 @@ def maybe_restart(c):
 
 
 def main():
+    wait_until_not_playing(2 * 3600)
     c = config()
     s = read_json(STATUS, {}) or {}
     if s.get('pending') == current_version():

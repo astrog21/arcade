@@ -54,6 +54,7 @@ def bind(src, dst):
 
 
 def main():
+    wait_until_not_playing()
     c = config()
     ok, why = mount_nas(c, detail=True)
     if not ok:

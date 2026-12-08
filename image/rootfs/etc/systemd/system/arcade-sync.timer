@@ -1,10 +1,10 @@
 [Unit]
-Description=Arcade: NAS sync after boot and every night
+Description=Arcade: copy new games and media from the NAS 2 minutes after start-up, then every 30 minutes
 
 [Timer]
 OnBootSec=2min
-OnCalendar=*-*-* 02:30
-RandomizedDelaySec=10min
+OnUnitActiveSec=30min
+RandomizedDelaySec=1min
 Persistent=false
 
 [Install]

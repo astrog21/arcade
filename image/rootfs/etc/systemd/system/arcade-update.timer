@@ -1,11 +1,10 @@
 [Unit]
-Description=Arcade: update check soon after start-up, every 6 hours, and hourly overnight
+Description=Arcade: software update check 3 minutes after start-up, then every 30 minutes
 
 [Timer]
-OnBootSec=2min
-OnUnitActiveSec=6h
-OnCalendar=*-*-* 03..05:00
-RandomizedDelaySec=2min
+OnBootSec=3min
+OnUnitActiveSec=30min
+RandomizedDelaySec=1min
 
 [Install]
 WantedBy=timers.target

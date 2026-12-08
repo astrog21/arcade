@@ -93,6 +93,14 @@ def activity():
     return read_json(os.path.join(RUN, 'activity.json'), {}) or {}
 
 
+def wait_until_not_playing(limit=4 * 3600):
+    """Background copying and downloading make games stutter: wait while
+    someone is playing (checked every 30 s), up to a few hours."""
+    t0 = time.time()
+    while activity().get('screen') == 'playing' and time.time() - t0 < limit:
+        time.sleep(30)
+
+
 def idle_for():
     a = activity()
     if a.get('screen') == 'playing':
