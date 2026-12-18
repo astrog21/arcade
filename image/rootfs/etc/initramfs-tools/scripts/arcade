@@ -101,6 +101,7 @@ mountroot() {
 	# Quick repair after a power cut (cabinets get switched off at the wall).
 	e2fsck -p "$data" >/dev/null 2>&1
 	mount -t ext4 -o noatime "$data" /run/arcade/data || panic "arcade: cannot mount $data"
+	mkdir -p /run/arcade/data/logs/journal
 
 	img=/run/arcade/data/system/rootfs-${ver}.squashfs
 	[ -f "$img" ] || panic "arcade: $img missing on $data. Another drive labelled ARCADE-DATA may be plugged in: remove it and restart."

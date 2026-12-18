@@ -1,7 +1,7 @@
 'use strict';
 // Electron main process: one full-screen window, plus the pieces that need the
 // operating system (MAME, files, volume, power).
-const { app, BrowserWindow, ipcMain, protocol, net, session, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, session, screen, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const url = require('url');
@@ -203,6 +203,7 @@ function activity(screen) {
 let lastActivity = 0;
 let screenNow = 'browser', attractSince = 0;
 ipcMain.on('activity', (_e, screen) => {
+  if (screen === 'shutting-down') return console.error(new Date().toISOString(), 'switching off: message on screen');
   if (screen !== 'input') {
     if (screen === 'attract' && screenNow !== 'attract') attractSince = Date.now();
     screenNow = screen;
@@ -248,6 +249,20 @@ app.whenReady().then(() => {
   watchLibrary();
   // Make sure MAME's controls match the panel even before anyone runs the wizard.
   try { controls.writeMameDefaults(controls.load().mapping); } catch {}
+  // The PC's power button (or any other way of switching off): say so on
+  // screen. Holding this up lets the screen draw; logind lets it last 2 s
+  // at most (InhibitDelayMaxSec), then switching off carries on.
+  try {
+    // Electron 33 only takes the shutdown delay lock for a 'shutdown' listener
+    // that isn't the first powerMonitor listener (its setup runs before the
+    // first listener is counted), so add a harmless one first.
+    powerMonitor.on('resume', () => {});
+    powerMonitor.on('shutdown', (e) => {
+      console.error(new Date().toISOString(), 'switching off: showing "Shutting down…"');
+      if (win && !win.isDestroyed()) win.webContents.send('shutting-down');
+      if (e && e.preventDefault) e.preventDefault();
+    });
+  } catch {}
 });
 let gpuCrashes = 0;
 app.on('child-process-gone', (_e, d) => {

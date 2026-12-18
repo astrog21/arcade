@@ -6,6 +6,7 @@ front-end settings. Passwords are never copied.
     arcade-backup            copy to the NAS (after each game and at shutdown)
     arcade-backup restore    copy back from the NAS (menu, or a fresh install)
     arcade-backup auto       restore only if this cabinet has nothing of its own yet
+    arcade-backup shutdown   as the cabinet switches off: let a running game save first
 
 The cabinet is mostly switched off between parties, so there is no timer:
 the front end starts a backup when a game ends, and arcade-backup-shutdown
@@ -17,6 +18,7 @@ after this cabinet. The NAS user needs write access to that folder.
 import os
 import socket
 import sys
+import time
 
 sys.path.insert(0, '/usr/local/lib/arcade')
 from arcadelib import *  # noqa
@@ -134,6 +136,14 @@ def restore(c, only_if_new=False):
     status(True, 'Restored scores and settings from the NAS backup', restored=now_iso())
 
 
+def wait_for_games_to_close(limit=12):
+    """At shutdown a game still running is told to stop at the same moment as
+    this starts; MAME writes its scores as it closes, so give it time."""
+    deadline = time.time() + limit
+    while time.time() < deadline and run(['pgrep', '-x', 'mame']).returncode == 0:
+        time.sleep(0.5)
+
+
 def main():
     c = config()
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'backup'
@@ -141,6 +151,9 @@ def main():
         restore(c)
     elif cmd == 'auto':
         restore(c, only_if_new=True)
+    elif cmd == 'shutdown':
+        wait_for_games_to_close()
+        backup(c)
     else:
         backup(c)
     # Leave the read-write mount up only as long as needed.

@@ -123,6 +123,8 @@ rm -f "$ROOT"/usr/lib/x86_64-linux-gnu/libcuda.so* "$ROOT"/usr/lib/x86_64-linux-
 log "users and system files"
 in_root id arcade >/dev/null 2>&1 || in_root useradd -m -s /bin/bash -G input,video,audio,render arcade
 in_root passwd -l arcade >/dev/null
+# The status page shows the system log (http://<cabinet>:8080/log).
+in_root usermod -aG systemd-journal arcade
 in_root passwd -l root >/dev/null
 cp -a "$HERE/rootfs/." "$ROOT/"
 mkdir -p "$ROOT/etc/arcade" "$ROOT/data" "$ROOT/efi" "$ROOT/config"
@@ -149,7 +151,7 @@ echo "$VERSION" > "$ROOT/opt/arcade/VERSION"
 
 log "services"
 for u in arcade-config.service arcade-session.service arcade-health.service arcade-sync.timer \
-	arcade-update.timer arcade-firstboot.service arcade-backup-shutdown.service NetworkManager.service systemd-timesyncd.service \
+	arcade-update.timer arcade-firstboot.service arcade-backup-shutdown.service var-log-journal.mount NetworkManager.service systemd-timesyncd.service \
 	systemd-networkd-wait-online.service; do
 	in_root systemctl enable "$u" >/dev/null 2>&1 || echo "  (not enabling $u)"
 done

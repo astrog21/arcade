@@ -5,6 +5,7 @@
 // housekeeping buttons: check for updates, copy new games, back up, restart,
 // shut down. Only answers addresses on the local network.
 const http = require('http');
+const { execFile } = require('child_process');
 
 const PORT = Number(process.env.ARCADE_WEB_PORT || 8080);
 
@@ -35,6 +36,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.danger { color: var(--bad); }
   button:disabled { opacity: .5; cursor: default; }
+  a { color: var(--hi); }
   #msg { color: var(--hi); min-height: 22px; margin-top: 10px; }
 </style></head><body><main>
 <h1>ARCADE</h1><div class="sub" id="now">Loading…</div>
@@ -46,6 +48,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
   <button data-a="reboot" data-confirm="Restart the cabinet now?">Restart</button>
   <button class="danger" data-a="poweroff" data-confirm="Shut the cabinet down? You'll need to switch it back on at the cabinet.">Shut down</button>
 </div><div id="msg"></div></div>
+<div class="sub">System log: <a href="/log">last time it was on</a> · <a href="/log?now">since it was switched on</a></div>
 <script>
 const ago = (iso) => { if (!iso) return 'never'; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -96,6 +99,13 @@ function start({ library, system, mame, screen, graphics }) {
       st.graphics = graphics();
       try { st.hidden = library.list().filter((g) => g.hidden).length; } catch {}
       return send(200, 'application/json', JSON.stringify(st));
+    }
+    // The system log, to see what held up a shutdown: /log is the last time
+    // the cabinet was on (up to and including switching off), /log?now this time.
+    if (req.method === 'GET' && /^\/log(\?now)?$/.test(req.url)) {
+      const boot = req.url.endsWith('?now') ? '0' : '-1';
+      return execFile('journalctl', ['-b', boot, '-n', '600', '--no-pager', '-o', 'short-precise'], { timeout: 15000, maxBuffer: 8 << 20 }, (err, out, errOut) =>
+        send(200, 'text/plain; charset=utf-8', String(out || '').trim() || `No log for that start yet. ${String(errOut || (err && err.message) || '').trim()}`));
     }
     const m = req.method === 'POST' && /^\/api\/action\/(\w+)$/.exec(req.url);
     if (m && actions[m[1]]) return send(200, 'application/json', JSON.stringify({ message: actions[m[1]]() }));

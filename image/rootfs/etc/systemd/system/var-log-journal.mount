@@ -1,0 +1,15 @@
+[Unit]
+Description=Arcade: keep the system log on the data partition
+DefaultDependencies=no
+Conflicts=umount.target
+Before=local-fs.target umount.target systemd-journal-flush.service
+
+[Mount]
+# /data is mounted by the initramfs, which also creates this folder.
+What=/data/logs/journal
+Where=/var/log/journal
+Type=none
+Options=bind
+
+[Install]
+WantedBy=local-fs.target

@@ -81,6 +81,17 @@ and the graphics card queues one frame instead of two.
 **Status page**: `http://<cabinet address>:8080` from a phone or PC on the
 home network: version, games, NAS sync, updates, backups, graphics, and
 buttons to check for updates, copy games, back up, restart or shut down.
+`/log` on the same page is the system log from the last time the cabinet was
+on, up to the moment it switched off (`/log?now` for this time); the log is
+kept on the data partition, so it survives a forced power-off.
+
+**Switching off.** The menu's Shut down, the PC's power button (a short
+press) and the auto switch-off all do the same thing: show "Shutting down…",
+let a running game save its scores, back up to the NAS (45 s at most), let
+go of the NAS and switch off, normally within half a minute. No service may
+hold things up for more than 15 s, and if switching off is still stuck after
+2 minutes the cabinet switches off regardless. A shutdown command that fails
+says so on screen.
 
 **Test buttons** (Menu): each control lights while held, with how long the
 encoder reported it; presses that bounce (worn microswitch) are flagged, and

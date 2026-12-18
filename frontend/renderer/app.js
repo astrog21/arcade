@@ -834,14 +834,32 @@ function drawAdmin() {
     `<div class="ai${i === adminIdx ? ' on' : ''}"><span>${esc(confirmAt === i ? (it.twice && confirmCount < 1 ? 'This erases that drive (Windows too). Press again…' : `Press again to ${it.label.split(' — ')[0].toLowerCase()}`) : it.label)}</span><span class="val">${it.val ? esc(it.val()) : (it.adjust ? '' : '›')}</span></div>`).join('');
 }
 // Restart / shut down: say so on screen straight away.
-function powerScreen(text, what) {
+let powerWatch = null;
+function powerMessage(title, sub) {
   closeAdmin();
-  $('launchTitle').textContent = text;
-  $('launching').querySelector('.launch-sub').textContent = (what === 'reboot' ? 'Saving scores to the NAS, then starting again.' : 'Saving scores to the NAS, then switching off.');
+  $('launchTitle').textContent = title;
+  $('launching').querySelector('.launch-sub').textContent = sub;
   $('launching').classList.add('active');
   S.busy = true;
-  return api.action(what);
 }
+async function powerScreen(text, what) {
+  const sub = what === 'reboot' ? 'Saving scores to the NAS, then starting again.' : 'Saving scores to the NAS, then switching off.';
+  powerMessage(text, sub);
+  const r = await api.action(what);
+  // null: the command itself failed, so nothing is going to happen.
+  if (r === null) {
+    powerMessage(what === 'reboot' ? "Couldn't restart" : "Couldn't shut down", 'Hold the PC\'s power button for 5 seconds to switch off. Any control goes back to the list.');
+    S.powerFailed = true;
+    return r;
+  }
+  // Normally this screen is gone within half a minute. Still here after 90 s
+  // means something is holding things up (the cabinet forces it after 2 min).
+  clearTimeout(powerWatch);
+  powerWatch = setTimeout(() => powerMessage(text, 'This is taking longer than it should. It will finish on its own within a minute; if not, hold the PC\'s power button for 5 seconds.'), 90000);
+  return r;
+}
+// Switching off some other way (the PC's power button): main tells us.
+api.on('shutting-down', () => { if (!$('launching').classList.contains('active') || !/^(Shutting|Restarting)/.test($('launchTitle').textContent)) powerMessage('Shutting down…', 'Saving scores to the NAS, then switching off.'); requestAnimationFrame(() => api.activity('shutting-down')); });
 function closeAdmin() {
   $('admin').classList.remove('active'); confirmAt = null;
   if (S.screen === 'browser' && !S.busy && $('snap').src) $('snap').play().catch(() => {});
@@ -888,7 +906,10 @@ const lastUp = {}, bounced = new Set();
 // double press can't open and close them in one go.
 let shownAt = 0;
 const justShown = () => performance.now() - shownAt < 350;
+// The PC's power button also arrives as a key: it's never a control.
+const SYSTEM_KEYS = new Set(['Power', 'Sleep', 'WakeUp']);
 addEventListener('keydown', (e) => {
+  if (SYSTEM_KEYS.has(e.code)) return e.preventDefault();
   // Search box open: letters type into it; Esc, Enter and the arrows are ours.
   if ($('search').classList.contains('active')) { resetIdle(); return searchKey(e); }
   // Keyboard: / or F3 (or Ctrl+F) searches from the game list.
@@ -919,6 +940,7 @@ addEventListener('keydown', (e) => {
     else if (k === 'b2' && howto.g.saved) howtoGo(true);
     return;
   }
+  if (S.powerFailed && !e.repeat) { S.powerFailed = false; $('launching').classList.remove('active'); S.busy = false; resetIdle(); return; }
   if (S.busy) return;
   if (S.screen === 'mapping' && mapState) return mapKeyDown(e);
   const act = actionFor(e.code);
@@ -1004,6 +1026,7 @@ addEventListener('keydown', (e) => {
 });
 
 addEventListener('keyup', (e) => {
+  if (SYSTEM_KEYS.has(e.code)) return;
   if (S.screen === 'settings') return;
   e.preventDefault();
   down.delete(e.code);
