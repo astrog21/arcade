@@ -33,6 +33,8 @@ jobs:
           [ -n "$V" ] || V="$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}"
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "mame=$(cat mame/VERSION)" >> "$GITHUB_OUTPUT"
+          T="mame-$(cat mame/VERSION)"; [ -s mame/BUILD ] && T="$T-b$(cat mame/BUILD)"
+          echo "mametag=$T" >> "$GITHUB_OUTPUT"
 
       - name: Signing key present?
         env:
@@ -49,7 +51,7 @@ jobs:
 
       - name: MAME (from the "Build MAME" workflow's release)
         run: |
-          gh release download "mame-${{ steps.v.outputs.mame }}" -D mame-dl
+          gh release download "${{ steps.v.outputs.mametag }}" -D mame-dl
           ls -la mame-dl
 
       - name: Game list

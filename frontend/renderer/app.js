@@ -273,6 +273,7 @@ function drawHowto(g) {
       <div class="ht-cluster"><div class="ht-stick ${p}"><i></i><span>${esc(g.controlsText ? g.controlsText.split(' · ')[0] : 'Joystick')}</span></div>
       <div class="ht-btns">${[0, 1, 2, 3].map((i) => btn(p, i)).join('')}</div></div></div>`;
   const y = (t, d) => `<div class="ht-y"><div class="dot"></div><b>${t}</b><span>${d}</span></div>`;
+  if (g.twin) return drawTwinHowto(g, btn, y, n);
   $('htTitle').textContent = g.title;
   $('htMeta').textContent = [g.maker, g.year, two ? '1–2 players' : '1 player'].filter(Boolean).join(' · ');
   $('htPanel').innerHTML = `
@@ -282,13 +283,33 @@ function drawHowto(g) {
     : named ? 'Coin, then Start. Player 2 joins with their own coin and Start.'
     : "This game doesn't name its buttons, so they're shown by number.";
   if (!two) $('htNote').textContent = $('htNote').textContent.replace(' Player 2 joins with their own coin and Start.', '');
-  // A saved place: offer to carry on (no countdown, so nobody loses it by waiting).
+  howtoFooter(g);
+}
+// A saved place: offer to carry on (no countdown, so nobody loses it by waiting).
+function howtoFooter(g) {
   const when = g.saved ? agoText(g.saved) : '';
   $('htGo').innerHTML = g.saved
     ? `<span class="ht-choice"><span class="bg" data-b="1"></span> New game</span><span class="ht-choice on"><span class="bg" data-b="2"></span> Continue where you left off <i>${esc(when)}</i></span><span class="yb">BACK</span>`
     : '<span class="bg" data-b="1"></span> start now · <span class="yb">BACK</span> cancel';
   glyphs($('htGo'));
   $('howto').classList.toggle('saved', !!g.saved);
+}
+// Twin-stick games (Robotron, Smash TV, Battle Zone): one player stands in
+// the middle and uses both joysticks, the blue one in the left hand and the
+// red one in the right (controls.js maps MAME's right stick to the red one).
+function drawTwinHowto(g, btn, y, n) {
+  const [a, b] = g.sticks || ['Left stick', 'Right stick'];
+  const stick = (p, hand, colour, job, buttons) => `<div class="ht-side ${p} twin"><div class="ht-who">${hand} · ${colour} JOYSTICK</div>
+      <div class="ht-cluster"><div class="ht-stick big ${p}"><i></i><span>${esc(job)}</span></div>
+      ${buttons ? `<div class="ht-btns">${[0, 1, 2, 3].map((i) => btn('p1', i)).join('')}</div>` : ''}</div></div>`;
+  $('htTitle').textContent = g.title;
+  $('htMeta').textContent = [g.maker, g.year, '1 player · both joysticks'].filter(Boolean).join(' · ');
+  $('htPanel').innerHTML = `
+    <div class="ht-yrow">${y('BACK', 'Leave the game')}${y('P1 COIN', 'Credit')}${y('P1 START', 'Start')}${y('PAUSE', 'Pause')}</div>
+    <div class="ht-sides twin">${stick('p1', 'LEFT HAND', 'BLUE', a, n > 0)}<div class="ht-plus">+</div>${stick('p2', 'RIGHT HAND', 'RED', b, false)}</div>`;
+  $('htNote').textContent = 'One player uses both joysticks: stand in the middle of the panel.'
+    + ((g.players || 1) >= 2 ? " Two players can't play this one together here, since each would need two joysticks." : '');
+  howtoFooter(g);
 }
 function agoText(iso) {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);

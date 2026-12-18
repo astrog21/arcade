@@ -85,6 +85,18 @@ buttons to check for updates, copy games, back up, restart or shut down.
 on, up to the moment it switched off (`/log?now` for this time); the log is
 kept on the data partition, so it survives a forced power-off.
 
+**How to play.** Before each game a controls card shows what the game's
+buttons do. Twin-stick games (Robotron, Smash TV, Battle Zone…) get their own
+card: one player uses both joysticks, the blue one in the left hand and the
+red one in the right, each labelled with its job ("Move" / "Fire", "Left
+tread" / "Right tread"; from MAME's own input names, data/twin-sticks.json).
+
+**No MAME pop-ups.** MAME's startup warning screens (imperfect emulation,
+ROMs that don't match this MAME version) are skipped: the cabinet's MAME
+build carries a small patch (mame/patches) that makes ui.ini's skip_warnings
+cover all of them, and the front end sets it. The quietstart plugin hides
+the "Load state file not found" / "Loaded state" messages as a game starts.
+
 **Switching off.** The menu's Shut down, the PC's power button (a short
 press) and the auto switch-off all do the same thing: show "Shutting down…",
 let a running game save its scores, back up to the NAS (45 s at most), let

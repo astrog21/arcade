@@ -289,6 +289,12 @@ details label { margin-bottom: 8px; }
 .ht-stick i { width: 96px; height: 96px; border-radius: 50%; border: 3px solid; display: block; position: relative; }
 .ht-stick i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: currentColor; }
 .ht-stick.p1 i { color: var(--p1); } .ht-stick.p2 i { color: var(--p2); }
+.ht-sides.twin { align-items: stretch; gap: 18px; }
+.ht-plus { align-self: center; font-family: var(--display); font-size: 40px; font-weight: 700; color: var(--text4); }
+.ht-side.twin .ht-cluster { justify-content: center; gap: 40px; }
+.ht-stick.big i { width: 128px; height: 128px; border-width: 4px; }
+.ht-stick.big i::after { width: 54px; height: 54px; margin: -27px 0 0 -27px; }
+.ht-stick.big span { font-size: 28px; font-weight: 700; color: var(--text); }
 .ht-btns { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .ht-b { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; min-width: 0; }
 .ht-b .dot { width: 62px; height: 62px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; background: #1A1E2A; color: var(--text4); border: 2px solid #232838; }

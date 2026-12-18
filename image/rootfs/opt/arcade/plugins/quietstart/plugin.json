@@ -1,0 +1,10 @@
+{
+  "plugin": {
+	"name": "quietstart",
+	"description": "Hides MAME's pop-up messages as a game starts",
+	"version": "1.0",
+	"author": "astrog21/arcade",
+	"type": "plugin",
+	"start": "false"
+  }
+}

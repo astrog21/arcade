@@ -1,6 +1,7 @@
 # Builds MAME for the cabinet's OS (Ubuntu 24.04 x86-64) and publishes it as a
-# release asset (tag mame-<version>). The image build downloads it from there,
-# so MAME is only recompiled when MAME_VERSION changes.
+# release asset (tag mame-<version>-b<build>). The image build downloads it from
+# there, so MAME is only recompiled when mame/VERSION, mame/BUILD or the
+# patches in mame/patches change (bump mame/BUILD when changing a patch).
 name: Build MAME
 
 on:
@@ -12,7 +13,7 @@ on:
         default: "0278"
   push:
     branches: [main]
-    paths: ["mame/VERSION", ".github/workflows/mame.yml"]
+    paths: ["mame/VERSION", "mame/BUILD", "mame/patches/**", ".github/workflows/mame.yml"]
 
 permissions:
   contents: write
@@ -29,7 +30,9 @@ jobs:
           V="${{ github.event.inputs.version }}"
           [ -n "$V" ] || V="$(cat mame/VERSION)"
           echo "ver=$V" >> "$GITHUB_OUTPUT"
-          if gh release view "mame-$V" >/dev/null 2>&1; then echo "exists=1" >> "$GITHUB_OUTPUT"; fi
+          TAG="mame-$V"; [ -s mame/BUILD ] && TAG="$TAG-b$(cat mame/BUILD)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "exists=1" >> "$GITHUB_OUTPUT"; fi
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Dependencies
@@ -43,7 +46,10 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
       - name: Fetch source
         if: steps.v.outputs.exists != '1'
-        run: git clone --depth 1 --branch "mame${{ steps.v.outputs.ver }}" https://github.com/mamedev/mame src
+        run: |
+          git clone --depth 1 --branch "mame${{ steps.v.outputs.ver }}" https://github.com/mamedev/mame src
+          # The cabinet's changes to MAME (see each patch for why).
+          for p in mame/patches/*.patch; do [ -e "$p" ] && git -C src apply --verbose "../$p"; done
       - name: Compile
         if: steps.v.outputs.exists != '1'
         working-directory: src
@@ -73,8 +79,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          V=${{ steps.v.outputs.ver }}
-          gh release view "mame-$V" >/dev/null 2>&1 && { echo "already published by another run"; exit 0; }
-          gh release create "mame-$V" --latest=false --title "MAME 0.${V#0} for the cabinet" \
-            --notes "MAME built for Ubuntu 24.04 x86-64 (used by the image build)." \
+          V=${{ steps.v.outputs.ver }}; TAG=${{ steps.v.outputs.tag }}
+          gh release view "$TAG" >/dev/null 2>&1 && { echo "already published by another run"; exit 0; }
+          gh release create "$TAG" --latest=false --title "MAME 0.${V#0} for the cabinet (${TAG##*-})" \
+            --notes "MAME built for Ubuntu 24.04 x86-64 (used by the image build), with the patches in mame/patches." \
             "mame-$V-linux-x86_64.tar.zst" "mame-$V-listxml.xml.zst"

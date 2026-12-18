@@ -293,6 +293,18 @@ def main():
     hist_labels = data('button-labels-history.json', {})  # Arcade-History (order not always MAME's)
     series = [(re.compile(r['match']), r['labels']) for r in data('button-labels-series.json', {}).get('rules', [])]
     ports = data('button-ports.json', {})
+    twin = data('twin-sticks.json', {})                  # what each stick of a twin-stick game does
+
+    def sticks_for(g, parent):
+        """Twin-stick games: one player uses both joysticks (the blue one is
+        MAME's left stick, the red one its right). [left job, right job]."""
+        kinds = {t: w for t, w in g['controls']}
+        if 'doublejoy' not in kinds:
+            return {}
+        pair = twin.get(g['name']) or twin.get(parent)
+        if not pair and kinds['doublejoy'].startswith('vertical'):
+            pair = ['Left tread', 'Right tread']   # tank games: one stick per tread
+        return {'twin': True, 'sticks': pair or ['Left stick', 'Right stick']}
 
     def buttons_for(g, parent):
         """(labels, buttons actually used, button order, ports) for one game."""
@@ -364,6 +376,7 @@ def main():
             'status': g['status'],
             'rating': best.get(g['name'], best.get(parent)),
             **buttons_for(g, parent),
+            **sticks_for(g, parent),
             'savestate': g['savestate'],
             'media': [g['name']] + ([parent] if parent != g['name'] else []) + others,
             'hiddenVariants': len(members) - 1,

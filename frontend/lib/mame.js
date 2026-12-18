@@ -13,6 +13,21 @@ function ensureDirs() {
     fs.mkdirSync(path.join(paths.mameData, d), { recursive: true });
 }
 
+// MAME's startup warning screens ("imperfect emulation", "ROMs don't match")
+// wait for a key press, and players can't act on them. The cabinet's MAME
+// build (mame/patches) skips all of them when ui.ini says skip_warnings 1;
+// set here, keeping anything else MAME has saved in the file.
+function quietWarnings() {
+  const file = path.join(paths.mameData, 'ini', 'ui.ini');
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8'); } catch {}
+  if (/^skip_warnings\s+1\s*$/m.test(text)) return;
+  text = /^skip_warnings\b.*$/m.test(text)
+    ? text.replace(/^skip_warnings\b.*$/m, 'skip_warnings             1')
+    : text + (text && !text.endsWith('\n') ? '\n' : '') + 'skip_warnings             1\n';
+  fs.writeFileSync(file, text);
+}
+
 // Even out loudness between games with MAME's own compressor (audio effect
 // step 2 in cfg/default.cfg): loud games are pulled down, quiet ones lifted
 // a little, and nothing clips. Written before each game so MAME's menu can't
@@ -65,7 +80,7 @@ function args(id, opts = {}) {
     '-ctrlr', 'arcade',
     '-homepath', d(''),
     '-pluginspath', [path.join(home, 'plugins'), paths.plugins].join(';'),
-    '-plugin', ['hiscore', opts.freeplay ? 'freeplay' : null].filter(Boolean).join(','),
+    '-plugin', ['hiscore', 'quietstart', opts.freeplay ? 'freeplay' : null].filter(Boolean).join(','),
     '-artpath', art.join(';'),
     '-bgfx_path', path.join(home, 'bgfx'),
     '-languagepath', path.join(home, 'language'),
@@ -81,6 +96,7 @@ function launch(id, onExit, opts = {}) {
   if (child) return false;
   ensureDirs();
   try { setLevelling(opts.levelling !== false); } catch {}
+  try { quietWarnings(); } catch {}
   if (opts.fresh) forgetPlace(id);
   const started = Date.now();
   child = spawn(paths.mameBin, args(id, opts), {
