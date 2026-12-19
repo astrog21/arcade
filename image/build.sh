@@ -30,6 +30,7 @@ UPDATE_PUBKEY=${UPDATE_PUBKEY:-$REPO/keys/update-signing.pub}
 [ -f "$UPDATE_PUBKEY" ] || { echo "missing $UPDATE_PUBKEY"; exit 1; }
 
 log() { printf '\n==> %s\n' "$*"; }
+die() { printf '\nbuild failed: %s\n' "$*" >&2; exit 1; }
 
 cleanup() {
 	for m in dev/pts dev proc sys run; do
@@ -126,7 +127,9 @@ in_root passwd -l arcade >/dev/null
 # The status page shows the system log (http://<cabinet>:8080/log).
 in_root usermod -aG systemd-journal arcade
 in_root passwd -l root >/dev/null
-cp -a "$HERE/rootfs/." "$ROOT/"
+# Never keep the checkout's owner (on GitHub that is the runner, uid 1001):
+# sudo ignores a sudoers file it doesn't own, so Restart and Shut down failed.
+cp -a --no-preserve=ownership "$HERE/rootfs/." "$ROOT/"
 mkdir -p "$ROOT/etc/arcade" "$ROOT/data" "$ROOT/efi" "$ROOT/config"
 cp "$UPDATE_PUBKEY" "$ROOT/etc/arcade/update-signing.pub"
 chmod 440 "$ROOT/etc/sudoers.d/arcade"
@@ -134,17 +137,17 @@ chmod 440 "$ROOT/etc/sudoers.d/arcade"
 log "MAME"
 rm -rf "$ROOT/opt/mame"
 mkdir -p "$ROOT/opt"
-tar -C "$ROOT/opt" -I zstd -xf "$MAME_TARBALL"
+tar -C "$ROOT/opt" -I zstd --no-same-owner -xf "$MAME_TARBALL"
 mkdir -p "$ROOT/opt/arcade/mame"
 cp "$HERE/mame.ini" "$ROOT/opt/arcade/mame/mame.ini"
 
 log "front end"
 APP=$ROOT/opt/arcade/app
 rm -rf "$APP"; mkdir -p "$APP/resources/app"
-cp -a "$REPO/frontend/node_modules/electron/dist/." "$APP/"
+cp -a --no-preserve=ownership "$REPO/frontend/node_modules/electron/dist/." "$APP/"
 mv "$APP/electron" "$APP/arcade"
 rm -f "$APP/resources/default_app.asar"
-for f in main.js preload.js package.json lib renderer; do cp -a "$REPO/frontend/$f" "$APP/resources/app/"; done
+for f in main.js preload.js package.json lib renderer; do cp -a --no-preserve=ownership "$REPO/frontend/$f" "$APP/resources/app/"; done
 chown root:root "$APP/chrome-sandbox"; chmod 4755 "$APP/chrome-sandbox"
 cp "$GAMEDB" "$ROOT/opt/arcade/gamedb.json"
 echo "$VERSION" > "$ROOT/opt/arcade/VERSION"
@@ -200,6 +203,13 @@ ukify build \
 	--os-release "@$ROOT/etc/os-release" \
 	--uname "$KVER" \
 	--output "$OUT/arcade-$VERSION.efi" >/dev/null
+
+# Everything in the image belongs to root (or to an account in the image):
+# stop here if anything still carries the owner of the build's own files.
+if [ -n "${SUDO_UID:-}" ] && [ "$SUDO_UID" != "$(in_root id -u arcade)" ]; then
+	bad=$(find "$ROOT" -xdev \( -uid "$SUDO_UID" -o -gid "$SUDO_GID" \) -print | head -5)
+	[ -z "$bad" ] || die "files owned by the build user (uid $SUDO_UID) in the image: $bad"
+fi
 
 log "system image"
 rm -f "$OUT/rootfs-$VERSION.squashfs"
